@@ -131,6 +131,95 @@ function drawBoat(ctx, x, y, scale, hull, light) {
   ctx.restore();
 }
 
+function drawFog(ctx, state, time) {
+  const strength = state.lampLit ? 0.16 : 0.34;
+  for (let i = 0; i < 9; i += 1) {
+    const speed = 0.008 + (i % 3) * 0.004;
+    const x = ((i * 271 + time * speed) % 1560) - 180;
+    const y = 392 + (i % 4) * 48 + Math.sin(time * 0.0007 + i) * 7;
+    ellipse(ctx, x, y, 150, 24, `rgba(214,232,244,${strength})`);
+    ellipse(ctx, x + 92, y - 13, 105, 20, `rgba(226,240,248,${strength * 0.75})`);
+    ellipse(ctx, x - 96, y + 8, 92, 17, `rgba(198,220,236,${strength * 0.65})`);
+  }
+}
+
+function drawHarborDetails(ctx, state, time) {
+  // String lights sagging from the keeper's shed toward the lamp.
+  ctx.strokeStyle = "rgba(20,34,52,0.8)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(356, 392);
+  ctx.quadraticCurveTo(640, 470, 922, 386);
+  ctx.quadraticCurveTo(1010, 362, 1062, 318);
+  ctx.stroke();
+  for (let i = 0; i <= 14; i += 1) {
+    const t = i / 14;
+    const x = 356 + (922 - 356) * t;
+    const y = 392 + (386 - 392) * t + Math.sin(t * Math.PI) * 58;
+    const glow = 0.55 + 0.45 * Math.sin(time * 0.004 + i * 1.7);
+    ellipse(ctx, x, y + 10, 13, 13, `rgba(255,209,102,${0.16 + glow * 0.18})`);
+    ellipse(ctx, x, y + 10, 5, 7, i % 3 === 0 ? "#ffd166" : "#ffb4a2");
+  }
+
+  // Buoys bobbing in the channel, their lights doubled in the water.
+  for (const [x, y, phase] of [[448, 522, 0], [700, 548, 2], [1218, 518, 4]]) {
+    const bob = Math.sin(time * 0.0018 + phase) * 3;
+    polygon(ctx, [[x - 13, y + bob], [x + 13, y + bob], [x + 7, y + 20 + bob], [x - 7, y + 20 + bob]], "#b33a2b");
+    ellipse(ctx, x, y - 6 + bob, 6, 6, state.lampLit ? "#ffe29a" : "#ffb703");
+    ellipse(ctx, x, y + 34, 18, 4, "rgba(255,209,102,0.28)");
+  }
+
+  // A drying fishing net and a hand-painted tide sign on the pier.
+  ctx.strokeStyle = "rgba(217,195,154,0.55)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i += 1) {
+    line(ctx, 150 + i * 16, 548, 138 + i * 16, 604, "rgba(217,195,154,0.45)", 2);
+    line(ctx, 146, 556 + i * 9, 238, 548 + i * 9, "rgba(217,195,154,0.4)", 2);
+  }
+  ctx.fillStyle = "#5d3a22";
+  roundedRect(ctx, 404, 520, 10, 76, 4);
+  ctx.fill();
+  ctx.fillStyle = "#f4d58a";
+  roundedRect(ctx, 366, 492, 88, 30, 8);
+  ctx.fill();
+  ctx.fillStyle = "#173650";
+  ctx.font = "800 14px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("LOW TIDE", 410, 512);
+}
+
+function drawLightPools(ctx, state, time) {
+  // Warm pools and wet-board reflections tie the painted props into one
+  // lantern-lit place instead of leaving them as separate cut-outs.
+  const pools = [
+    [150, 596, 150, 0.2],
+    [366, 598, 104, 0.16],
+    [694, 600, 126, state.cabinetOpen ? 0.2 : 0.1],
+    [955, 600, 92, state.signalAnswered ? 0.24 : 0.15],
+    [1102, 602, 150, state.lampLit ? 0.34 : 0.12],
+  ];
+  for (const [x, y, radius, alpha] of pools) {
+    const flicker = 0.92 + Math.sin(time * 0.003 + x) * 0.08;
+    const glow = ctx.createRadialGradient(x, y, 4, x, y, radius);
+    glow.addColorStop(0, `rgba(255,205,105,${alpha * flicker})`);
+    glow.addColorStop(1, "rgba(255,205,105,0)");
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.24);
+    ctx.translate(-x, -y);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const x = 86 + seeded(i + 210) * 1110;
+    const y = 610 + seeded(i + 260) * 42;
+    ellipse(ctx, x, y, 18 + seeded(i + 300) * 34, 2.5, "rgba(255,225,165,0.13)");
+  }
+}
+
 function drawPier(ctx) {
   polygon(ctx, [[0, 604], [1280, 566], [1280, 800], [0, 800]], "#3b2a22");
   polygon(ctx, [[0, 604], [1280, 566], [1280, 626], [0, 680]], "#6b4930");
@@ -365,6 +454,25 @@ function drawHarborLamp(ctx, state, time) {
   line(ctx, x, 238, x, 364, "#0d2136", 8);
   line(ctx, x - 58, 301, x + 58, 301, "#0d2136", 8);
 
+  if (!state.lensClean) {
+    // Salt crust streaking the lens: the visual reason the beam would scatter.
+    ctx.save();
+    roundedRect(ctx, x - 52, 244, 104, 114, 18);
+    ctx.clip();
+    ctx.fillStyle = "rgba(240,248,252,0.42)";
+    ctx.fillRect(x - 52, 244, 104, 114);
+    for (let i = 0; i < 16; i += 1) {
+      const sx = x - 48 + seeded(i + 41) * 96;
+      line(ctx, sx, 248 + seeded(i + 7) * 30, sx - 8, 330 + seeded(i + 13) * 24, "rgba(255,255,255,0.55)", 4);
+      ellipse(ctx, sx, 262 + seeded(i + 23) * 82, 7, 4, "rgba(255,255,255,0.65)");
+    }
+    ctx.restore();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 14px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SALT FILM", x, 386);
+  }
+
   if (state.lampLit) {
     const flicker = Math.sin(time * 0.018) * 4;
     polygon(ctx, [[x, 258 + flicker], [x + 27, 318], [x + 10, 348], [x - 12, 348], [x - 29, 318]], "#ff9f1c");
@@ -372,7 +480,7 @@ function drawHarborLamp(ctx, state, time) {
   } else {
     ellipse(ctx, x, 326, 25, 18, state.lampOiled ? "#d99a35" : "#476b7d");
     line(ctx, x, 326, x, 292, "#26313d", 7);
-    if (state.lampOiled) {
+    if (state.lampOiled && state.lensClean) {
       ctx.fillStyle = "#fff3c4";
       ctx.font = "800 15px Arial, sans-serif";
       ctx.textAlign = "center";
@@ -405,31 +513,59 @@ function drawBram(ctx, state, time) {
   line(ctx, x, 438 + bob, x, 530 + bob, "#8a4f0d", 6);
   for (const y of [462, 492, 522]) ellipse(ctx, x, y + bob, 5, 5, "#5d3a08");
 
+  const lanternRaised = state.talkedToBram || state.lampLit;
+  const lanternHandX = x + (lanternRaised ? 92 : 78);
+  const lanternHandY = (lanternRaised ? 466 : 502) + bob;
   line(ctx, x - 48, 452 + bob, x - 82, 516 + bob, "#d98e1d", 20);
-  line(ctx, x + 48, 452 + bob, x + 78, 502 + bob, "#d98e1d", 20);
+  line(ctx, x + 48, 452 + bob, lanternHandX, lanternHandY, "#d98e1d", 20);
   ellipse(ctx, x - 84, 522 + bob, 13, 13, "#d99a6c");
-  ellipse(ctx, x + 80, 508 + bob, 13, 13, "#d99a6c");
+  ellipse(ctx, lanternHandX, lanternHandY, 13, 13, "#d99a6c");
+  // A pale rim on the lamp side keeps Bram readable against the shed.
+  ctx.strokeStyle = "rgba(255,226,160,0.65)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(x + 8, 478 + bob, 55, -0.9, 0.95);
+  ctx.stroke();
 
-  const lanternGlow = ctx.createRadialGradient(x + 88, 538 + bob, 4, x + 88, 538 + bob, 66);
-  lanternGlow.addColorStop(0, "rgba(255,214,120,0.72)");
+  const sway = Math.sin(time * 0.0028) * 6;
+  const lanternX = lanternHandX + 10 + sway;
+  const lanternY = lanternHandY + 12;
+  const lanternGlow = ctx.createRadialGradient(lanternX, lanternY + 24, 4, lanternX, lanternY + 24, 78);
+  lanternGlow.addColorStop(0, "rgba(255,214,120,0.78)");
   lanternGlow.addColorStop(1, "rgba(255,214,120,0)");
   ctx.fillStyle = lanternGlow;
-  ctx.fillRect(x + 18, 468 + bob, 140, 140);
+  ctx.fillRect(lanternX - 82, lanternY - 58, 164, 164);
+  line(ctx, lanternHandX, lanternHandY, lanternX, lanternY, "#26313d", 4);
   ctx.fillStyle = "#26313d";
-  roundedRect(ctx, x + 70, 514 + bob, 36, 48, 8);
+  roundedRect(ctx, lanternX - 18, lanternY, 36, 48, 8);
   ctx.fill();
   ctx.fillStyle = "#ffd166";
-  roundedRect(ctx, x + 77, 522 + bob, 22, 30, 6);
+  roundedRect(ctx, lanternX - 11, lanternY + 8, 22, 30, 6);
   ctx.fill();
 
   ellipse(ctx, x, 392 + bob, 39, 44, "#d99a6c");
+  ellipse(ctx, x - 27, 404 + bob, 9, 6, "rgba(190,90,55,0.35)");
+  ellipse(ctx, x + 28, 404 + bob, 9, 6, "rgba(190,90,55,0.35)");
+  line(ctx, x, 394 + bob, x - 3, 406 + bob, "#a96a42", 4);
   polygon(ctx, [[x - 34, 414 + bob], [x + 34, 414 + bob], [x + 20, 474 + bob], [x, 486 + bob], [x - 22, 474 + bob]], "#e8e2d4");
-  ellipse(ctx, x - 14, 390 + bob, 4, 5, "#17202a");
-  ellipse(ctx, x + 15, 390 + bob, 4, 5, "#17202a");
+  line(ctx, x - 16, 428 + bob, x - 8, 468 + bob, "rgba(120,110,95,0.45)", 3);
+  line(ctx, x + 15, 428 + bob, x + 7, 468 + bob, "rgba(120,110,95,0.45)", 3);
+  const bramBlink = Math.sin(time * 0.0011) > 0.985;
+  if (bramBlink) {
+    line(ctx, x - 19, 390 + bob, x - 9, 390 + bob, "#17202a", 3);
+    line(ctx, x + 10, 390 + bob, x + 20, 390 + bob, "#17202a", 3);
+  } else {
+    ellipse(ctx, x - 14, 390 + bob, 4, 5, "#17202a");
+    ellipse(ctx, x + 15, 390 + bob, 4, 5, "#17202a");
+  }
+  // Worried brows until the lamp is lit, then relief.
+  line(ctx, x - 22, state.lampLit ? 378 + bob : 382 + bob, x - 7, state.lampLit ? 376 + bob : 377 + bob, "#e8e2d4", 5);
+  line(ctx, x + 22, state.lampLit ? 378 + bob : 382 + bob, x + 7, state.lampLit ? 376 + bob : 377 + bob, "#e8e2d4", 5);
   ctx.strokeStyle = "#7a4a2b";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(x, 408 + bob, 13, 0.15 * Math.PI, 0.85 * Math.PI);
+  if (state.lampLit) ctx.arc(x, 404 + bob, 13, 0.15 * Math.PI, 0.85 * Math.PI);
+  else ctx.arc(x, 420 + bob, 11, 1.15 * Math.PI, 1.85 * Math.PI);
   ctx.stroke();
   ellipse(ctx, x, 350 + bob, 58, 15, "#173650");
   ctx.fillStyle = "#24507f";
@@ -462,11 +598,33 @@ function drawMina(ctx, state, time) {
   line(ctx, x, 436 + bob, x, 532 + bob, "#064e4a", 6);
   for (const y of [462, 492, 522]) ellipse(ctx, x, y + bob, 5, 5, "#ffd166");
 
+  // Satchel and coat trim give Mina a keeper-in-training silhouette.
+  ctx.fillStyle = "#7a4a2b";
+  roundedRect(ctx, x - 66, 486 + bob, 34, 42, 9);
+  ctx.fill();
+  ctx.fillStyle = "#96603a";
+  roundedRect(ctx, x - 66, 486 + bob, 34, 16, 8);
+  ctx.fill();
+  ellipse(ctx, x - 49, 510 + bob, 5, 5, "#ffd166");
+  ctx.strokeStyle = "rgba(153,246,228,0.55)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(x + 6, 482 + bob, 52, -0.85, 0.9);
+  ctx.stroke();
+
   const armSwing = walking ? Math.sin(time * 0.018) * 14 : 0;
+  const gesturing = !walking && (state.pose === "point" || state.selectedItem === "scarf" || state.selectedItem === "sparkKit"
+    || (state.view === "lookout" && state.signalInput.length > 0));
+  const raise = gesturing ? Math.sin(time * 0.006) * 8 : 0;
   line(ctx, x - 46, 450 + bob, x - 76, 512 + bob + armSwing, "#0f766e", 19);
-  line(ctx, x + 46, 450 + bob, x + 78, 512 + bob - armSwing, "#0f766e", 19);
   ellipse(ctx, x - 78, 518 + bob + armSwing, 12, 12, "#c97b4a");
-  ellipse(ctx, x + 80, 518 + bob - armSwing, 12, 12, "#c97b4a");
+  if (gesturing) {
+    line(ctx, x + 46, 450 + bob, x + 92, 392 + bob + raise, "#0f766e", 19);
+    ellipse(ctx, x + 96, 386 + bob + raise, 12, 12, "#c97b4a");
+  } else {
+    line(ctx, x + 46, 450 + bob, x + 78, 512 + bob - armSwing, "#0f766e", 19);
+    ellipse(ctx, x + 80, 518 + bob - armSwing, 12, 12, "#c97b4a");
+  }
 
   ctx.strokeStyle = "#e4572e";
   ctx.lineWidth = 17;
@@ -488,14 +646,244 @@ function drawMina(ctx, state, time) {
   ctx.fill();
   ellipse(ctx, x - face * 34, 338 + bob, 20, 20, "#2b1b16");
   ellipse(ctx, x - face * 34, 338 + bob, 9, 9, "#ffd166");
-  ellipse(ctx, x + face * 13, 390 + bob, 4, 6, "#17202a");
-  ellipse(ctx, x - face * 13, 390 + bob, 4, 6, "#17202a");
+  const minaBlink = Math.sin(time * 0.0013 + 2) > 0.986;
+  if (minaBlink) {
+    line(ctx, x + face * 8, 390 + bob, x + face * 18, 390 + bob, "#17202a", 3);
+    line(ctx, x - face * 18, 390 + bob, x - face * 8, 390 + bob, "#17202a", 3);
+  } else {
+    ellipse(ctx, x + face * 13, 390 + bob, 4, 6, "#17202a");
+    ellipse(ctx, x - face * 13, 390 + bob, 4, 6, "#17202a");
+  }
+  line(ctx, x + face * 20, state.lampLit ? 378 + bob : 382 + bob, x + face * 7, state.lampLit ? 376 + bob : 377 + bob, "#2b1b16", 4);
+  line(ctx, x - face * 20, state.lampLit ? 378 + bob : 382 + bob, x - face * 7, state.lampLit ? 376 + bob : 377 + bob, "#2b1b16", 4);
   ctx.strokeStyle = "#6d3420";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(x + face * 4, 406 + bob, 12, 0.12 * Math.PI, 0.82 * Math.PI);
+  if (state.lampLit) ctx.arc(x + face * 4, 402 + bob, 12, 0.12 * Math.PI, 0.82 * Math.PI);
+  else ctx.arc(x + face * 4, 406 + bob, 10, 0.18 * Math.PI, 0.72 * Math.PI);
   ctx.stroke();
   ellipse(ctx, x + face * 25, 404 + bob, 8, 5, "rgba(244,114,182,0.45)");
+  ellipse(ctx, x - face * 25, 404 + bob, 7, 5, "rgba(244,114,182,0.32)");
+}
+
+function drawSignalMast(ctx, state, time) {
+  const x = 955;
+  ellipse(ctx, x, 600, 42, 10, "rgba(0,0,0,0.36)");
+  line(ctx, x, 598, x, 318, "#2b1d17", 11);
+  line(ctx, x - 34, 356, x + 34, 356, "#2b1d17", 8);
+  line(ctx, x, 430, x - 38, 598, "rgba(43,29,23,0.75)", 6);
+  line(ctx, x, 430, x + 38, 598, "rgba(43,29,23,0.75)", 6);
+  const wave = Math.sin(time * 0.005) * 4;
+  polygon(ctx, [[x, 322], [x + 52, 334 + wave], [x, 350]], "#35d0ba");
+  polygon(ctx, [[x, 356], [x - 46, 366 - wave], [x, 380]], "#ffd166");
+  const answered = state.signalAnswered;
+  const glow = ctx.createRadialGradient(x, 402, 4, x, 402, 62);
+  glow.addColorStop(0, answered ? "rgba(110,255,190,0.75)" : "rgba(255,209,102,0.72)");
+  glow.addColorStop(1, "rgba(255,209,102,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 66, 336, 132, 132);
+  ctx.fillStyle = "#26313d";
+  roundedRect(ctx, x - 19, 380, 38, 46, 9);
+  ctx.fill();
+  ctx.fillStyle = answered ? "#7bf1a8" : "#ffd166";
+  roundedRect(ctx, x - 12, 388, 24, 30, 6);
+  ctx.fill();
+  ctx.fillStyle = "#f4d58a";
+  roundedRect(ctx, x - 36, 448, 72, 26, 8);
+  ctx.fill();
+  ctx.fillStyle = "#173650";
+  ctx.font = "800 14px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("SIGNAL", x, 466);
+}
+
+function drawLookout(ctx, state, hotspots, hoverId, time) {
+  drawSky(ctx, state, time);
+  // Distant harbor silhouette on the left, lamp dark until the ending.
+  polygon(ctx, [[0, 470], [0, 392], [70, 356], [150, 392], [150, 470]], "#10263e");
+  polygon(ctx, [[118, 470], [142, 330], [166, 470]], "#0d2136");
+  ellipse(ctx, 142, 322, 15, 15, state.lampLit ? "#ffe29a" : "#476b7d");
+  for (const [wx, wy] of [[38, 420], [82, 438], [112, 414]]) {
+    ctx.fillStyle = "#ffd166";
+    roundedRect(ctx, wx, wy, 16, 20, 3);
+    ctx.fill();
+  }
+
+  const sea = ctx.createLinearGradient(0, 440, 0, 680);
+  sea.addColorStop(0, "#1d5b78");
+  sea.addColorStop(0.55, "#123f63");
+  sea.addColorStop(1, "#08243e");
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 440, 1280, 260);
+  for (let row = 0; row < 11; row += 1) {
+    const y = 468 + row * 20;
+    ctx.strokeStyle = row % 2 ? "rgba(174,226,235,0.34)" : "rgba(255,235,180,0.22)";
+    ctx.lineWidth = row % 3 === 0 ? 4 : 2;
+    ctx.beginPath();
+    for (let x = -30; x <= 1310; x += 46) {
+      const waveY = y + Math.sin(x * 0.022 + time * 0.0018 + row * 1.3) * 5;
+      if (x === -30) ctx.moveTo(x, waveY);
+      else ctx.quadraticCurveTo(x - 20, waveY - 8, x, waveY);
+    }
+    ctx.stroke();
+  }
+  // Moon path glittering toward Lio's boat.
+  for (let i = 0; i < 26; i += 1) {
+    const gx = 620 + seeded(i + 90) * 360;
+    const gy = 470 + seeded(i + 130) * 190;
+    ellipse(ctx, gx, gy, 16 + seeded(i) * 22, 3, "rgba(255,240,190,0.28)");
+  }
+  drawFog(ctx, state, time);
+
+  // Channel buoys marking the safe water.
+  for (const [x, y, phase] of [[452, 540, 0], [902, 566, 2], [1086, 520, 4]]) {
+    const bob = Math.sin(time * 0.0018 + phase) * 4;
+    polygon(ctx, [[x - 16, y + bob], [x + 16, y + bob], [x + 8, y + 26 + bob], [x - 8, y + 26 + bob]], "#b33a2b");
+    ellipse(ctx, x, y - 8 + bob, 7, 7, "#ffe29a");
+    ellipse(ctx, x, y + 42, 22, 4, "rgba(255,209,102,0.3)");
+  }
+
+  // Lio's boat, large in the channel, lamp answering once signaled.
+  const boatX = 675;
+  const boatY = 486 + Math.sin(time * 0.0013) * 5;
+  if (state.signalAnswered) {
+    const beam = ctx.createLinearGradient(boatX, boatY - 120, 245, 400);
+    beam.addColorStop(0, "rgba(255,224,138,0.4)");
+    beam.addColorStop(1, "rgba(255,224,138,0)");
+    ctx.fillStyle = beam;
+    polygon(ctx, [[boatX, boatY - 138], [boatX, boatY - 104], [252, 428], [252, 382]], beam);
+  }
+  ctx.save();
+  ctx.translate(boatX, boatY);
+  ctx.rotate(Math.sin(time * 0.0013) * 0.02);
+  polygon(ctx, [[-150, 26], [150, 26], [104, 82], [-104, 82]], "#071a2c");
+  polygon(ctx, [[-150, 26], [150, 26], [138, 44], [-138, 44]], "#b33a2b");
+  line(ctx, 0, 26, 0, -150, "#071a2c", 9);
+  polygon(ctx, [[8, -142], [8, 18], [118, 18]], "rgba(238,244,248,0.94)");
+  polygon(ctx, [[-9, -116], [-9, 18], [-92, 18]], "rgba(203,222,235,0.85)");
+  // Sail seams, a patched corner, and rigging keep the boat from reading flat.
+  line(ctx, 12, -104, 82, 16, "rgba(90,120,145,0.4)", 3);
+  line(ctx, 12, -62, 102, 16, "rgba(90,120,145,0.32)", 3);
+  line(ctx, -12, -78, -66, 16, "rgba(90,120,145,0.35)", 3);
+  polygon(ctx, [[62, -18], [92, 16], [48, 16]], "rgba(244,184,96,0.72)");
+  line(ctx, 0, -148, -142, 24, "rgba(7,26,44,0.72)", 3);
+  line(ctx, 0, -148, 142, 24, "rgba(7,26,44,0.72)", 3);
+  ellipse(ctx, 0, -160, 11, 11, state.signalAnswered ? "#ffe29a" : "#ffb703");
+  ellipse(ctx, 0, -160, 26, 26, "rgba(255,209,102,0.28)");
+  // Lio at the tiller, waving once the signal lands.
+  ellipse(ctx, 74, -6, 17, 20, "#c97b4a");
+  ctx.fillStyle = "#173650";
+  ctx.beginPath();
+  ctx.arc(74, -18, 18, Math.PI, 0);
+  ctx.fill();
+  line(ctx, 54, -18, 94, -18, "#ffd166", 5);
+  ellipse(ctx, 68, -7, 2.5, 3.5, "#17202a");
+  ellipse(ctx, 80, -7, 2.5, 3.5, "#17202a");
+  ctx.strokeStyle = "#6d3420";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(74, 0, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  polygon(ctx, [[52, 26], [58, -2], [90, -2], [98, 26]], "#e4572e");
+  line(ctx, 60, 8, 92, 8, "#ffd166", 5);
+  const waveArm = state.signalAnswered ? Math.sin(time * 0.008) * 16 : 0;
+  line(ctx, 88, 4, 116, -34 + waveArm, "#e4572e", 11);
+  ellipse(ctx, 118, -38 + waveArm, 8, 8, "#c97b4a");
+  ctx.restore();
+  ellipse(ctx, boatX, boatY + 96, 150, 10, "rgba(255,235,180,0.18)");
+  // Wake and lamp reflection anchor the boat in the channel.
+  for (let i = 0; i < 5; i += 1) {
+    ctx.strokeStyle = `rgba(205,235,244,${0.34 - i * 0.05})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(boatX - 40 - i * 34, boatY + 92 + i * 7, 74 + i * 28, 8 + i * 2, 0, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 9; i += 1) {
+    ellipse(ctx, boatX - 18 + seeded(i + 400) * 42, boatY + 104 + i * 10, 18 - i, 2.5, "rgba(255,224,150,0.3)");
+  }
+
+  // Foreground pier edge.
+  polygon(ctx, [[0, 636], [1280, 606], [1280, 800], [0, 800]], "#3b2a22");
+  polygon(ctx, [[0, 636], [1280, 606], [1280, 652], [0, 690]], "#6b4930");
+  for (let i = 0; i < 15; i += 1) {
+    line(ctx, i * 92 - 20, 688 - i * 2, i * 92 + 70, 624 - i * 1.4, "rgba(35,20,14,0.5)", 4);
+  }
+  ctx.strokeStyle = "rgba(238,205,150,0.7)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(30, 618);
+  ctx.quadraticCurveTo(360, 652, 700, 612);
+  ctx.quadraticCurveTo(1000, 646, 1250, 600);
+  ctx.stroke();
+
+  // Signal lantern on its post, flashing toward the boat when used.
+  const flashAge = time - (state.signalFlashAt || 0);
+  const flashing = flashAge >= 0 && flashAge < (state.signalFlashKind === "long" ? 650 : 340);
+  if (flashing) {
+    const beam = ctx.createLinearGradient(245, 404, boatX, boatY - 120);
+    beam.addColorStop(0, "rgba(255,230,150,0.66)");
+    beam.addColorStop(1, "rgba(255,230,150,0)");
+    ctx.fillStyle = beam;
+    polygon(ctx, [[252, 386], [252, 424], [boatX, boatY - 96], [boatX, boatY - 150]], beam);
+  }
+  line(ctx, 245, 640, 245, 452, "#2b1d17", 14);
+  line(ctx, 245, 520, 196, 640, "rgba(43,29,23,0.8)", 8);
+  line(ctx, 245, 520, 294, 640, "rgba(43,29,23,0.8)", 8);
+  const lanternGlow = ctx.createRadialGradient(245, 404, 6, 245, 404, flashing ? 150 : 84);
+  lanternGlow.addColorStop(0, flashing ? "rgba(255,236,170,0.95)" : "rgba(255,209,102,0.72)");
+  lanternGlow.addColorStop(1, "rgba(255,209,102,0)");
+  ctx.fillStyle = lanternGlow;
+  ctx.fillRect(95, 254, 300, 300);
+  ctx.fillStyle = "#26313d";
+  roundedRect(ctx, 208, 356, 74, 96, 14);
+  ctx.fill();
+  ctx.fillStyle = flashing || state.signalAnswered ? "#fff3b0" : "#ffd166";
+  roundedRect(ctx, 220, 368, 50, 72, 10);
+  ctx.fill();
+  line(ctx, 245, 368, 245, 440, "#26313d", 7);
+  polygon(ctx, [[196, 360], [245, 322], [294, 360]], "#b33a2b");
+  // Signal progress pips under the lantern.
+  for (let i = 0; i < 3; i += 1) {
+    const done = state.signalAnswered || i < state.signalInput.length;
+    ellipse(ctx, 218 + i * 27, 478, 9, 9, done ? "#7bf1a8" : "rgba(255,247,223,0.35)");
+  }
+  ctx.fillStyle = "#fff7df";
+  ctx.font = "800 14px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("2 SHORT · 1 LONG", 245, 508);
+
+  // Tide gauge with its falling needle and red danger band.
+  line(ctx, 961, 640, 961, 470, "#20384f", 16);
+  ctx.fillStyle = "#f7ead0";
+  roundedRect(ctx, 918, 340, 86, 150, 14);
+  ctx.fill();
+  ctx.strokeStyle = "#8a5a2b";
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  for (let i = 0; i <= 6; i += 1) {
+    const y = 362 + i * 19;
+    line(ctx, 934, y, i % 3 === 0 ? 962 : 950, y, i >= 5 ? "#b33a2b" : "#35506b", 4);
+  }
+  ctx.fillStyle = "rgba(179,58,43,0.35)";
+  ctx.fillRect(924, 448, 74, 36);
+  const needleY = 386 + Math.sin(time * 0.0006) * 5 + (state.signalAnswered ? 18 : 0);
+  polygon(ctx, [[986, needleY], [962, needleY - 9], [962, needleY + 9]], "#b33a2b");
+  ctx.fillStyle = "#173650";
+  ctx.font = "800 15px Arial, sans-serif";
+  ctx.fillText("TIDE", 961, 516);
+
+  // Return signpost.
+  line(ctx, 1166, 640, 1166, 500, "#2b1d17", 12);
+  ctx.fillStyle = "#f4d58a";
+  roundedRect(ctx, 1096, 462, 140, 34, 10);
+  ctx.fill();
+  ctx.fillStyle = "#173650";
+  ctx.font = "800 16px Arial, sans-serif";
+  ctx.fillText("← PIER", 1166, 485);
+
+  drawMina(ctx, state, time);
+  drawHotspotLabels(ctx, hotspots, hoverId, state, time);
 }
 
 function drawGull(ctx, time) {
@@ -530,10 +918,16 @@ function drawCratesAndRope(ctx) {
   }
 }
 
-function drawHotspotLabels(ctx, hotspots, hoverId, state) {
+function drawHotspotLabels(ctx, hotspots, hoverId, state, time) {
   ctx.textAlign = "center";
   for (const spot of hotspots) {
-    const active = spot.id === hoverId;
+    const active = spot.id === hoverId || spot.id === state.focusedHotspotId;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.004 + spot.labelX);
+    ctx.strokeStyle = active ? "rgba(255,209,102,0.95)" : `rgba(255,209,102,${0.35 + pulse * 0.4})`;
+    ctx.lineWidth = active ? 4 : 3;
+    ctx.beginPath();
+    ctx.ellipse(spot.x + spot.width / 2, spot.y + spot.height - 4, 26 + pulse * 10, 8 + pulse * 3, 0, 0, TAU);
+    ctx.stroke();
     const label = spot.id === "cabinet" && state.cabinetOpen ? "Open cabinet" : spot.shortLabel;
     ctx.font = `800 ${active ? 19 : 16}px Arial, sans-serif`;
     const width = ctx.measureText(label).width + 30;
@@ -548,30 +942,45 @@ function drawHotspotLabels(ctx, hotspots, hoverId, state) {
     ctx.fillStyle = active ? "#173650" : "#fff7df";
     ctx.fillText(label, spot.labelX, spot.labelY + 6);
 
-    ctx.strokeStyle = active ? "rgba(255,209,102,0.95)" : "rgba(255,255,255,0.28)";
-    ctx.lineWidth = active ? 4 : 2;
-    ctx.setLineDash([8, 7]);
-    roundedRect(ctx, spot.x, spot.y, spot.width, spot.height, 22);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (active) {
+      ctx.strokeStyle = "rgba(255,209,102,0.95)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 7]);
+      roundedRect(ctx, spot.x, spot.y, spot.width, spot.height, 22);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 }
 
 export function drawScene(ctx, state, hotspots, hoverId, time) {
   ctx.clearRect(0, 0, 1280, 800);
+  if (state.view === "lookout") {
+    drawLookout(ctx, state, hotspots, hoverId, time);
+    const lookoutVignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);
+    lookoutVignette.addColorStop(0, "rgba(0,0,0,0)");
+    lookoutVignette.addColorStop(1, "rgba(0,0,0,0.34)");
+    ctx.fillStyle = lookoutVignette;
+    ctx.fillRect(0, 0, 1280, 800);
+    return;
+  }
   drawSky(ctx, state, time);
   drawSeaAndCliffs(ctx, state, time);
+  drawFog(ctx, state, time);
   drawWorkshop(ctx, state, time);
   drawPier(ctx);
+  drawLightPools(ctx, state, time);
+  drawHarborDetails(ctx, state, time);
   drawOilCask(ctx, state);
   drawCabinet(ctx, state);
   drawTideClock(ctx, time);
+  drawSignalMast(ctx, state, time);
   drawHarborLamp(ctx, state, time);
   drawGull(ctx, time);
   drawCratesAndRope(ctx);
   drawBram(ctx, state, time);
   drawMina(ctx, state, time);
-  drawHotspotLabels(ctx, hotspots, hoverId, state);
+  drawHotspotLabels(ctx, hotspots, hoverId, state, time);
 
   const vignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);
   vignette.addColorStop(0, "rgba(0,0,0,0)");

@@ -1,5 +1,14 @@
 import { drawScene } from "./art.js";
-import { DIALOGUE_CHOICES, HOTSPOTS, ITEM_DEFS, hintFor, objectiveFor } from "./story.js";
+import {
+  DIALOGUE_CHOICES,
+  EXAMINE_LINES,
+  HOTSPOTS,
+  ITEM_DEFS,
+  LOOKOUT_HOTSPOTS,
+  SIGNAL_PATTERN,
+  hintFor,
+  objectiveFor,
+} from "./story.js";
 
 const canvas = document.querySelector("#scene");
 const ctx = canvas.getContext("2d");
@@ -21,6 +30,7 @@ const ITEM_ICONS = {
   flint: `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 44 42 14l10 10-30 30z" fill="#d7dee8"/><path d="M14 52 34 32l14 14-12 10z" fill="#26313d"/><path d="M46 8l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#ffd166"/></svg>`,
   wick: `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 52c14-4 8-14 18-18s8-14 18-20" fill="none" stroke="#fff4d6" stroke-width="8" stroke-linecap="round"/><path d="M18 52c14-4 8-14 18-18s8-14 18-20" fill="none" stroke="#d9b77c" stroke-width="3" stroke-dasharray="5 6" stroke-linecap="round"/></svg>`,
   sparkKit: `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="24" width="44" height="30" rx="8" fill="#7a4a2b"/><path d="M18 24c6-12 22-12 28 0" fill="none" stroke="#ffd166" stroke-width="6"/><path d="M32 6l3 10 10 3-10 3-3 10-3-10-10-3 10-3z" fill="#ffd166"/></svg>`,
+  scarf: `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 18c12-8 28 8 40 0v14c-12 8-28-8-40 0z" fill="#3a86ff"/><path d="M40 30l4 24h10l-6-25z" fill="#2667c9"/><path d="M15 24c10-6 24 6 34 0" fill="none" stroke="#bde0fe" stroke-width="4"/></svg>`,
 };
 
 let state;
@@ -40,9 +50,18 @@ function freshState() {
     cabinetOpen: false,
     tookCabinetItems: false,
     lampOiled: false,
+    lensClean: false,
     lampLit: false,
     soundOn: true,
     bramTopics: new Set(),
+    view: "pier",
+    pierX: 452,
+    signalAnswered: false,
+    signalInput: [],
+    signalFlashAt: 0,
+    signalFlashKind: "short",
+    pose: "idle",
+    focusedHotspotId: null,
   };
 }
 
@@ -54,21 +73,40 @@ function resetGame(shot = "") {
   choicesEl.hidden = true;
   choicesEl.replaceChildren();
 
-  if (shot === "dialogue") {
+  if (shot === "cover") {
+    state.pose = "point";
+    say("Bram, the old keeper", "“Mina, the lamp died with the tide. No light, no safe boats.”");
+  } else if (shot === "dialogue") {
     state.playerX = 420;
     state.targetX = 420;
     state.talkedToBram = true;
-    state.inventory = ["key", "fullFlask"];
-    say("Bram", "“Oil first, Mina. A dry lamp only smokes — and Lio is still out beyond the fog.”", true);
+    state.inventory = ["key", "fullFlask", "scarf"];
+    say("Bram", "“Oil first, Mina. Then polish the salt from the lens — Lio is still out beyond the fog.”", true);
   } else if (shot === "cabinet") {
-    state.playerX = 612;
-    state.targetX = 612;
+    state.playerX = 948;
+    state.targetX = 948;
     state.talkedToBram = true;
     state.cabinetOpen = true;
     state.tookCabinetItems = true;
-    state.inventory = ["key", "fullFlask", "flint", "wick"];
-    state.selectedItem = "flint";
-    say("Mina", "“Flint, steel and a clean wick. If I wrap them together, I can carry the spark safely.”");
+    state.lampOiled = true;
+    state.inventory = ["key", "flask", "sparkKit", "scarf"];
+    state.selectedItem = "scarf";
+    say("Mina", "“Oil and spark are ready, but salt has filmed the lens. Bram's scarf should clear it.”");
+  } else if (shot === "lookout") {
+    state.view = "lookout";
+    state.playerX = 405;
+    state.targetX = 405;
+    state.talkedToBram = true;
+    state.cabinetOpen = true;
+    state.tookCabinetItems = true;
+    state.lampOiled = true;
+    state.lensClean = true;
+    state.inventory = ["key", "sparkKit", "scarf"];
+    state.signalInput = ["short", "short"];
+    state.signalFlashAt = performance.now();
+    state.signalFlashKind = "long";
+    say("Mina", "“Two short flashes sent. One long now, Lio — hold for the channel and watch for my light.”");
+    renderSignalChoices();
   } else if (shot === "ending") {
     state.playerX = 980;
     state.targetX = 980;
@@ -76,8 +114,10 @@ function resetGame(shot = "") {
     state.cabinetOpen = true;
     state.tookCabinetItems = true;
     state.lampOiled = true;
+    state.lensClean = true;
+    state.signalAnswered = true;
     state.lampLit = true;
-    state.inventory = ["key", "sparkKit"];
+    state.inventory = ["key", "sparkKit", "scarf"];
     endingEl.hidden = false;
     say("Bram", "“There she is. The harbor remembers its way home.”");
   } else {
@@ -109,7 +149,13 @@ function renderChoices() {
     button.addEventListener("click", () => {
       state.talkedToBram = true;
       state.bramTopics.add(choice.id);
-      playTone(choice.id === "leave" ? 520 : 392, 0.09, "sine");
+      if ((choice.id === "boats" || choice.id === "lens") && !state.inventory.includes("scarf")) {
+        state.inventory.push("scarf");
+        renderInventory();
+        playChime([440, 587]);
+      } else {
+        playTone(choice.id === "leave" ? 520 : 392, 0.09, "sine");
+      }
       say(choice.speaker, choice.line, choice.id !== "leave");
       updateObjective();
     });
@@ -118,8 +164,116 @@ function renderChoices() {
   choicesEl.hidden = false;
 }
 
+function currentHotspots() {
+  return state.view === "lookout" ? LOOKOUT_HOTSPOTS : HOTSPOTS;
+}
+
+function renderSignalChoices() {
+  choicesEl.replaceChildren();
+  const options = [
+    ["short", "Short flash"],
+    ["long", "Long flash"],
+    ["back", "Back to the pier"],
+  ];
+  for (const [kind, label] of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.dataset.signal = kind;
+    button.addEventListener("click", () => {
+      if (kind === "back") return leaveLookout();
+      sendSignalFlash(kind);
+    });
+    choicesEl.append(button);
+  }
+  choicesEl.hidden = false;
+}
+
+function sendSignalFlash(kind) {
+  ensureAudio();
+  state.signalFlashAt = performance.now();
+  state.signalFlashKind = kind;
+  playTone(kind === "short" ? 880 : 659, kind === "short" ? 0.14 : 0.5, "sine");
+  state.signalInput.push(kind);
+  const sent = state.signalInput.join("-");
+  const expected = SIGNAL_PATTERN.slice(0, state.signalInput.length).join("-");
+  if (sent !== expected) {
+    state.signalInput = [];
+    playTone(233, 0.25, "triangle", 0.12);
+    say("Mina", "“That was not the harbor signal. Two short, one long — again, carefully.”");
+    renderSignalChoices();
+    return;
+  }
+  if (state.signalInput.length < SIGNAL_PATTERN.length) {
+    const remaining = SIGNAL_PATTERN.length - state.signalInput.length;
+    say("Mina", remaining === 2
+      ? "“One short sent. Lio's lamp is turning toward me…”"
+      : "“Two short sent. One long now — hold for the channel, Lio.”");
+    renderSignalChoices();
+    return;
+  }
+  state.signalAnswered = true;
+  state.signalInput = [];
+  playHorn();
+  playChime([523, 659, 784]);
+  say("Lio, across the water", "“Signal received, Mina! Holding for the channel — light the lamp and I will follow it home.”");
+  choicesEl.replaceChildren();
+  const back = document.createElement("button");
+  back.type = "button";
+  back.textContent = "Back to the pier";
+  back.dataset.signal = "back";
+  back.addEventListener("click", leaveLookout);
+  choicesEl.append(back);
+  choicesEl.hidden = false;
+  updateObjective();
+}
+
+function playHorn() {
+  playTone(174, 0.7, "triangle");
+  playTone(261, 0.7, "sine", 0.05);
+}
+
+function enterLookout() {
+  state.pierX = state.playerX;
+  state.view = "lookout";
+  state.playerX = 405;
+  state.targetX = 405;
+  state.facing = 1;
+  pendingAction = null;
+  playTone(392, 0.12, "sine");
+  if (state.signalAnswered) {
+    say("Mina", "“Lio is holding in the channel, lamp raised. Now the harbor light just has to answer.”");
+  } else {
+    say("Mina", "“There he is, beyond the fog. Two short flashes, one long — the signal Bram taught us.”");
+    renderSignalChoices();
+  }
+  updateObjective();
+}
+
+function leaveLookout() {
+  state.view = "pier";
+  state.playerX = state.pierX;
+  state.targetX = state.pierX;
+  pendingAction = null;
+  playTone(330, 0.1, "sine");
+  say("Mina", state.signalAnswered
+    ? "“Lio is waiting on the light. Back to the lamp.”"
+    : "“Back to the pier. The signal can wait until the lamp is ready — but not long.”");
+  updateObjective();
+}
+
 function updateObjective() {
   objectiveEl.textContent = objectiveFor(state);
+  const done = {
+    oil: state.lampOiled || state.inventory.includes("fullFlask"),
+    spark: state.inventory.includes("sparkKit") || state.lampLit,
+    lens: state.lensClean,
+    signal: state.signalAnswered,
+    flame: state.lampLit,
+  };
+  for (const step of document.querySelectorAll("#progress [data-step]")) {
+    step.classList.toggle("done", Boolean(done[step.dataset.step]));
+  }
 }
 
 function renderInventory() {
@@ -131,6 +285,7 @@ function renderInventory() {
     button.className = `item${state.selectedItem === itemId ? " selected" : ""}`;
     button.dataset.item = itemId;
     button.setAttribute("aria-pressed", String(state.selectedItem === itemId));
+    button.setAttribute("aria-label", `${def.name}${state.selectedItem === itemId ? ", selected" : ""}. ${def.examine}`);
     button.innerHTML = `${ITEM_ICONS[itemId]}<span>${def.name}</span>`;
     button.addEventListener("click", () => useInventoryItem(itemId));
     inventoryEl.append(button);
@@ -165,6 +320,13 @@ function useInventoryItem(itemId) {
     say("Mina", "“Flint against steel, wick tucked close. One spark kit, ready when the lamp is.”");
     renderInventory();
     updateObjective();
+    return;
+  }
+
+  if (selected && selected !== itemId) {
+    playTone(262, 0.09, "triangle");
+    say("Mina", `“${ITEM_DEFS[selected].name} and ${ITEM_DEFS[itemId].name.toLowerCase()} do not belong together. ${ITEM_DEFS[itemId].examine}”`);
+    selectItem(itemId);
     return;
   }
 
@@ -210,7 +372,7 @@ function updateSoundButton() {
 }
 
 function hotspotAt(x, y) {
-  return [...HOTSPOTS].reverse().find((spot) => (
+  return [...currentHotspots()].reverse().find((spot) => (
     x >= spot.x && x <= spot.x + spot.width && y >= spot.y && y <= spot.y + spot.height
   )) ?? null;
 }
@@ -239,6 +401,28 @@ function interact(spot, itemId = state.selectedItem) {
   if (spot.id === "cabinet") return useCabinet(itemId);
   if (spot.id === "tide-clock") return examineTideClock(itemId);
   if (spot.id === "harbor-lamp") return useHarborLamp(itemId);
+  if (spot.id === "signal-mast") return enterLookout();
+  if (spot.id === "return-pier") return leaveLookout();
+  if (spot.id === "signal-lantern") {
+    if (state.signalAnswered) {
+      say("Mina", "“Signal sent and answered. Lio's lamp is steady in the channel.”");
+    } else {
+      say("Mina", "“Two short, one long. Shutter open, shutter closed — just like Bram taught us.”");
+      renderSignalChoices();
+    }
+    return;
+  }
+  if (spot.id === "lio-boat") {
+    playHorn();
+    say("Mina", state.signalAnswered
+      ? "“He is waving. Twelve years old and still first to race the fog home.”"
+      : "“Lio's boat, lamp swinging in the swell. He needs the harbor signal before he risks the channel.”");
+    return;
+  }
+  if (spot.id === "tide-gauge") {
+    playTone(587, 0.09, "sine");
+    say("Mina", "“The gauge is falling fast. When the red band shows, the channel turns mean — signal first, then light.”");
+  }
 }
 
 function talkToBram(itemId) {
@@ -248,9 +432,18 @@ function talkToBram(itemId) {
   } else if (itemId === "fullFlask") {
     say("Bram", "“Good. That oil belongs in the lamp reservoir, not on my boots.”");
   } else if (itemId === "sparkKit") {
-    say("Bram", state.lampOiled
-      ? "“Now strike it at the lamp. Gently — courage, not fireworks.”"
-      : "“A fine spark kit. Oil the lamp first, or you will only make expensive smoke.”");
+    say("Bram", state.lampOiled && state.lensClean && !state.signalAnswered
+      ? "“Signal Lio first — two short, one long from the mast. Then strike the lamp.”"
+      : state.lampOiled && state.lensClean
+        ? "“Now strike it at the lamp. Gently — courage, not fireworks.”"
+      : state.lampOiled
+        ? "“Polish the salt from the lens first, Mina, or the beam will scatter into the fog.”"
+        : "“A fine spark kit. Oil the lamp first, or you will only make expensive smoke.”");
+  } else if (state.lampOiled && !state.lensClean && !state.inventory.includes("scarf")) {
+    state.inventory.push("scarf");
+    renderInventory();
+    playChime([440, 587]);
+    say("Bram", "“Here — my scarf. Polish the lens clear, then give Lio a beam worth following.”", true);
   } else if (state.cabinetOpen) {
     say("Bram", "“You found the striker. Wrap the wick around it and keep both dry.”", true);
   } else {
@@ -310,12 +503,27 @@ function useHarborLamp(itemId) {
     say("Bram", "“Steady now. Let it shine.”");
     return;
   }
-  if (itemId === "fullFlask") {
+  if (itemId === "scarf" && !state.lensClean) {
+    state.lensClean = true;
+    state.selectedItem = null;
+    playChime([587, 740, 880]);
+    say("Mina", "“Salt gone. The lens is clear as a held breath — now the spark can do its work.”");
+  } else if (itemId === "scarf") {
+    say("Mina", "“The lens already shines. Bram can have his scarf back after the boats are home.”");
+  } else if (itemId === "fullFlask") {
     removeItem("fullFlask");
     state.inventory.push("flask");
     state.lampOiled = true;
     playChime([440, 554, 659]);
-    say("Mina", "“Oil in the reservoir, wick drinking it up. Now I need a spark, not a miracle.”");
+    say("Mina", state.lensClean
+      ? "“Oil in the reservoir, wick drinking it up. Now I need a spark, not a miracle.”"
+      : "“Oil in the reservoir. But that salt-filmed lens would scatter the beam — it needs polishing.”");
+  } else if (itemId === "sparkKit" && state.lampOiled && !state.lensClean) {
+    playTone(220, 0.16, "square");
+    say("Mina", "“Not yet. Salt has filmed the lens; Bram's scarf should polish it clear first.”");
+  } else if (itemId === "sparkKit" && state.lampOiled && !state.signalAnswered) {
+    playTone(220, 0.16, "square");
+    say("Mina", "“The lamp is ready, but Lio has not had the signal. Two short, one long from the mast first.”");
   } else if (itemId === "sparkKit" && state.lampOiled) {
     state.lampLit = true;
     endingEl.hidden = false;
@@ -326,10 +534,12 @@ function useHarborLamp(itemId) {
     say("Mina", "“Not yet. A spark on a dry lamp gives smoke, and Bram gives lectures.”");
   } else if (itemId === "flint" || itemId === "wick") {
     say("Mina", "“I should combine the flint striker with the cotton wick first.”");
+  } else if (state.lampOiled && !state.lensClean) {
+    say("Mina", "“Oiled and ready, but salt clouds the lens. A cloth would clear it.”");
   } else if (state.lampOiled) {
-    say("Mina", "“Oiled and ready. The glass is cold, but the wick is waiting.”");
+    say("Mina", "“Oiled, polished and ready. The glass is cold, but the wick is waiting.”");
   } else {
-    say("Mina", "“Dry reservoir, clean glass, no flame. Oil first, then a spark.”");
+    say("Mina", "“Dry reservoir, salt-filmed glass, no flame. Oil, polish, then a spark.”");
   }
   renderInventory();
   updateObjective();
@@ -357,6 +567,15 @@ canvas.addEventListener("pointerleave", () => {
   tooltip.classList.remove("visible");
 });
 
+canvas.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  const point = canvasPoint(event);
+  const spot = hotspotAt(point.x, point.y);
+  if (!spot) return;
+  state.focusedHotspotId = spot.id;
+  say("Mina", `“${EXAMINE_LINES[spot.id]}”`);
+});
+
 canvas.addEventListener("click", (event) => {
   ensureAudio();
   const point = canvasPoint(event);
@@ -366,7 +585,8 @@ canvas.addEventListener("click", (event) => {
     return;
   }
   if (point.y > 470 && point.y < 640) {
-    state.targetX = Math.max(360, Math.min(1010, point.x));
+    const maxX = state.view === "lookout" ? 1120 : 1010;
+    state.targetX = Math.max(330, Math.min(maxX, point.x));
     state.facing = state.targetX >= state.playerX ? 1 : -1;
     pendingAction = null;
   }
@@ -389,20 +609,36 @@ document.querySelector("#ending-restart").addEventListener("click", () => resetG
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+  const minX = state.view === "lookout" ? 330 : 360;
+  const maxX = state.view === "lookout" ? 1120 : 1010;
   if (key === "arrowleft" || key === "a") {
-    state.targetX = Math.max(360, state.playerX - 90);
+    state.targetX = Math.max(minX, state.playerX - 90);
     state.facing = -1;
     pendingAction = null;
   } else if (key === "arrowright" || key === "d") {
-    state.targetX = Math.min(1010, state.playerX + 90);
+    state.targetX = Math.min(maxX, state.playerX + 90);
     state.facing = 1;
     pendingAction = null;
-  } else if (key === "e") {
-    const nearest = [...HOTSPOTS].sort((a, b) => Math.abs(a.walkX - state.playerX) - Math.abs(b.walkX - state.playerX))[0];
-    walkToSpot(nearest);
-  } else if (["1", "2", "3", "4", "5"].includes(key)) {
-    const itemId = state.inventory[Number(key) - 1];
-    if (itemId) useInventoryItem(itemId);
+  } else if (key === "[" || key === "]") {
+    const spots = currentHotspots();
+    const current = spots.findIndex((spot) => spot.id === state.focusedHotspotId);
+    const next = key === "]"
+      ? spots[(current + 1) % spots.length]
+      : spots[(current - 1 + spots.length) % spots.length];
+    state.focusedHotspotId = next.id;
+    say("Hotspot", `${next.label}. Press E to interact, or keep cycling with [ and ].`);
+  } else if (key === "e" || key === "enter") {
+    const focused = currentHotspots().find((spot) => spot.id === state.focusedHotspotId);
+    const nearest = [...currentHotspots()].sort((a, b) => Math.abs(a.walkX - state.playerX) - Math.abs(b.walkX - state.playerX))[0];
+    walkToSpot(focused ?? nearest);
+  } else if (["1", "2", "3", "4", "5", "6"].includes(key)) {
+    const choiceButtons = [...choicesEl.querySelectorAll("button")];
+    if (!choicesEl.hidden && choiceButtons[Number(key) - 1]) {
+      choiceButtons[Number(key) - 1].click();
+    } else {
+      const itemId = state.inventory[Number(key) - 1];
+      if (itemId) useInventoryItem(itemId);
+    }
   } else if (key === "h") {
     say("Hint", hintFor(state));
   } else if (key === "m") {
@@ -412,6 +648,7 @@ window.addEventListener("keydown", (event) => {
     resetGame();
   } else if (key === "escape") {
     state.selectedItem = null;
+    state.focusedHotspotId = null;
     choicesEl.hidden = true;
     renderInventory();
   } else {
@@ -429,12 +666,13 @@ function frame(now) {
     state.playerX += step;
     state.facing = step >= 0 ? 1 : -1;
   } else if (pendingAction) {
-    const spot = HOTSPOTS.find((item) => item.id === pendingAction.spotId);
+    const spot = [...HOTSPOTS, ...LOOKOUT_HOTSPOTS].find((item) => item.id === pendingAction.spotId);
     const itemId = pendingAction.itemId;
     pendingAction = null;
     if (spot) interact(spot, itemId);
   }
-  drawScene(ctx, state, HOTSPOTS, hoverId, now);
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  drawScene(ctx, state, currentHotspots(), hoverId, reducedMotion ? 1200 : now);
   requestAnimationFrame(frame);
 }
 
@@ -444,9 +682,14 @@ window.__lastTideState = () => ({
   inventory: [...state.inventory],
   cabinetOpen: state.cabinetOpen,
   lampOiled: state.lampOiled,
+  lensClean: state.lensClean,
   lampLit: state.lampLit,
+  view: state.view,
+  signalAnswered: state.signalAnswered,
+  signalInput: [...state.signalInput],
   playerX: Math.round(state.playerX),
   targetX: Math.round(state.targetX),
   selectedItem: state.selectedItem,
+  focusedHotspotId: state.focusedHotspotId,
 });
 requestAnimationFrame(frame);
