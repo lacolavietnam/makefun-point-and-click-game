@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Last Tide — Lantern Keeper</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main id="stage" aria-label="The Last Tide, a point and click adventure">
+    <canvas id="scene" width="1280" height="800"></canvas>
+
+    <header id="title-card">
+      <p class="eyebrow">A point-and-click harbor mystery</p>
+      <h1>The Last Tide</h1>
+      <p class="subtitle">Relight the harbor lamp before the fog bell.</p>
+    </header>
+
+    <section id="objective" aria-live="polite">
+      <span>Goal</span>
+      <strong id="objective-text">Ask Bram why the harbor lamp went dark.</strong>
+    </section>
+
+    <div id="tooltip" role="status" aria-live="polite"></div>
+
+    <section id="dialogue" aria-live="polite">
+      <div id="speaker">Bram, the old keeper</div>
+      <p id="dialogue-text">“Mina, the lamp died with the tide. No light, no safe boats.”</p>
+      <div id="choices" hidden></div>
+    </section>
+
+    <nav id="inventory" aria-label="Inventory">
+      <div class="inventory-label">Inventory</div>
+      <div id="inventory-items"></div>
+      <div class="inventory-tools">
+        <button id="hint-button" type="button">Hint</button>
+        <button id="sound-button" type="button" aria-pressed="true">Sound on</button>
+        <button id="restart-button" type="button">Restart</button>
+      </div>
+    </nav>
+
+    <section id="ending" hidden>
+      <p class="eyebrow">The harbor answers</p>
+      <h2>The lamp is lit.</h2>
+      <p>Three boats turn toward the golden beam. Bram rings the fog bell once — not as a warning, but as thanks.</p>
+      <button id="ending-restart" type="button">Play again</button>
+    </section>
+
+    <p id="controls">Click a hotspot · A/D or arrows walk · E interact · 1–5 select item · H hint · M mute · R restart</p>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <noscript>The Last Tide needs JavaScript enabled.</noscript>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
