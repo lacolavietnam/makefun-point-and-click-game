@@ -13,12 +13,19 @@
     <header id="title-card">
       <p class="eyebrow">A point-and-click harbor mystery</p>
       <h1>The Last Tide</h1>
-      <p class="subtitle">Relight the harbor lamp before the fog bell.</p>
+      <p class="subtitle">Relight the lamp. Signal Lio home.</p>
     </header>
 
     <section id="objective" aria-live="polite">
       <span>Goal</span>
       <strong id="objective-text">Ask Bram why the harbor lamp went dark.</strong>
+      <div id="progress" aria-label="Lamp repair progress">
+        <span data-step="oil">Oil</span>
+        <span data-step="spark">Spark</span>
+        <span data-step="lens">Lens</span>
+        <span data-step="signal">Signal</span>
+        <span data-step="flame">Flame</span>
+      </div>
     </section>
 
     <div id="tooltip" role="status" aria-live="polite"></div>
@@ -46,7 +53,7 @@
       <button id="ending-restart" type="button">Play again</button>
     </section>
 
-    <p id="controls">Click a hotspot · A/D or arrows walk · E interact · 1–5 select item · H hint · M mute · R restart</p>
+    <p id="controls">Click hotspot · Right-click examine · [ ] choose · E interact · 1–6 item/choice · H hint</p>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
   <noscript>The Last Tide needs JavaScript enabled.</noscript>
