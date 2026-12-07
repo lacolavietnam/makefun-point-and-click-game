@@ -114,9 +114,25 @@ function drawSeaAndCliffs(ctx, state, time) {
   }
 
   const boatY = 468 + Math.sin(time * 0.0012) * 3;
-  drawBoat(ctx, state.lampLit ? 792 : 742, boatY, 0.82, "#071a2c", "#f2c879");
-  drawBoat(ctx, state.lampLit ? 912 : 946, 492 + Math.cos(time * 0.001) * 3, 0.62, "#0a2238", "#ffe3a1");
-  drawBoat(ctx, 118, 494 + Math.sin(time * 0.0014 + 2) * 2, 0.55, "#0a2238", "#ffd166");
+  // In the homecoming the three returning boats answer the welcome one by
+  // one: their mast lamps flare in sequence after Mina's choice.
+  const answered = state.view === "homecoming" && state.answeredAt
+    ? Math.min(3, Math.floor((time - state.answeredAt) / 900) + 1)
+    : state.view === "homecoming" ? 0 : 3;
+  const returning = [
+    [state.lampLit ? 792 : 742, boatY, 0.82, "#071a2c"],
+    [state.lampLit ? 912 : 946, 492 + Math.cos(time * 0.001) * 3, 0.62, "#0a2238"],
+    [118, 494 + Math.sin(time * 0.0014 + 2) * 2, 0.55, "#0a2238"],
+  ];
+  returning.forEach(([x, y, scale, hull], index) => {
+    const lit = index < answered;
+    drawBoat(ctx, x, y, scale, hull, lit ? "#ffe9a8" : "rgba(160,180,200,0.45)");
+    if (lit && state.view === "homecoming") {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.005 + index * 2);
+      ellipse(ctx, x, y - 62 * scale, 16 + pulse * 8, 16 + pulse * 8, "rgba(255,209,102,0.28)");
+      ellipse(ctx, x, y + 48 * scale, 44 * scale, 5, "rgba(255,224,150,0.35)");
+    }
+  });
 }
 
 function drawBoat(ctx, x, y, scale, hull, light) {
@@ -597,6 +613,16 @@ function drawMina(ctx, state, time) {
   polygon(ctx, [[x - 50, 500 + bob], [x + 50, 500 + bob], [x + 62, 548 + bob], [x - 62, 548 + bob]], "#0f766e");
   line(ctx, x, 436 + bob, x, 532 + bob, "#064e4a", 6);
   for (const y of [462, 492, 522]) ellipse(ctx, x, y + bob, 5, 5, "#ffd166");
+  // The keeper's-promise ribbon Bram pins to her coat, colored by her answer.
+  const ribbonColors = { lio: "#3a86ff", harbor: "#ffd166", prove: "#e4572e" };
+  if (state.promise && ribbonColors[state.promise]) {
+    const ribbon = ribbonColors[state.promise];
+    const flutter = Math.sin(time * 0.007) * 3;
+    polygon(ctx, [[x + 18, 452 + bob], [x + 40, 444 + bob + flutter], [x + 38, 462 + bob + flutter], [x + 18, 464 + bob]], ribbon);
+    polygon(ctx, [[x + 18, 464 + bob], [x + 34, 472 + bob + flutter], [x + 24, 488 + bob + flutter], [x + 14, 474 + bob]], ribbon);
+    ellipse(ctx, x + 18, 458 + bob, 7, 7, "#fff7df");
+    ellipse(ctx, x + 18, 458 + bob, 3.5, 3.5, ribbon);
+  }
 
   // Satchel and coat trim give Mina a keeper-in-training silhouette.
   ctx.fillStyle = "#7a4a2b";
@@ -664,6 +690,79 @@ function drawMina(ctx, state, time) {
   ctx.stroke();
   ellipse(ctx, x + face * 25, 404 + bob, 8, 5, "rgba(244,114,182,0.45)");
   ellipse(ctx, x - face * 25, 404 + bob, 7, 5, "rgba(244,114,182,0.32)");
+}
+
+// Pip, the harbor cat, follows Mina through every viewpoint. She is the
+// harbor's strictest judge and the only crew member who never panics.
+function drawCat(ctx, state, time) {
+  const x = state.catX ?? 364;
+  const y = 592;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1.32, 1.32);
+  ctx.translate(-x, -y);
+  const facing = state.playerX >= x ? 1 : -1;
+  const tailWave = Math.sin(time * 0.006) * 10;
+  const blink = Math.sin(time * 0.0016 + 4) > 0.985;
+  ellipse(ctx, x, y + 4, 34, 7, "rgba(0,0,0,0.38)");
+  // Tail curling up behind her, tip flicking.
+  ctx.strokeStyle = "#26313d";
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(x - facing * 24, y - 8);
+  ctx.quadraticCurveTo(x - facing * 52, y - 26, x - facing * 44, y - 58 + tailWave);
+  ctx.stroke();
+  ellipse(ctx, x - facing * 44, y - 58 + tailWave, 7, 7, "#f4d58a");
+  // Sitting body with a cream chest.
+  ellipse(ctx, x, y - 22, 27, 26, "#26313d");
+  ellipse(ctx, x + facing * 8, y - 18, 14, 19, "#f7ead0");
+  line(ctx, x + facing * 14, y - 16, x + facing * 16, y + 2, "#26313d", 9);
+  line(ctx, x - facing * 8, y - 14, x - facing * 10, y + 2, "#26313d", 9);
+  ellipse(ctx, x + facing * 18, y + 3, 10, 5, "#f7ead0");
+  ellipse(ctx, x - facing * 12, y + 3, 10, 5, "#26313d");
+  // Head, ears, and an unimpressed harbor expression.
+  const headX = x + facing * 10;
+  const headY = y - 56;
+  polygon(ctx, [[headX - 17, headY - 8], [headX - 13, headY - 30], [headX - 2, headY - 16]], "#26313d");
+  polygon(ctx, [[headX + 17, headY - 8], [headX + 13, headY - 30], [headX + 2, headY - 16]], "#26313d");
+  polygon(ctx, [[headX - 14, headY - 13], [headX - 12, headY - 25], [headX - 5, headY - 16]], "#f2a7bb");
+  polygon(ctx, [[headX + 14, headY - 13], [headX + 12, headY - 25], [headX + 5, headY - 16]], "#f2a7bb");
+  ellipse(ctx, headX, headY, 21, 19, "#26313d");
+  ellipse(ctx, headX + facing * 4, headY + 7, 11, 8, "#f7ead0");
+  if (blink) {
+    line(ctx, headX - 11, headY - 2, headX - 4, headY - 2, "#ffd166", 3);
+    line(ctx, headX + 5, headY - 2, headX + 12, headY - 2, "#ffd166", 3);
+  } else {
+    ellipse(ctx, headX - 7, headY - 2, 3.5, 5, "#ffd166");
+    ellipse(ctx, headX + 9, headY - 2, 3.5, 5, "#ffd166");
+    ellipse(ctx, headX - 7, headY - 2, 1.4, 3.4, "#17202a");
+    ellipse(ctx, headX + 9, headY - 2, 1.4, 3.4, "#17202a");
+  }
+  polygon(ctx, [[headX + facing * 1, headY + 4], [headX + facing * 7, headY + 4], [headX + facing * 4, headY + 8]], "#e4572e");
+  for (const side of [-1, 1]) {
+    line(ctx, headX + side * 10, headY + 6, headX + side * 26, headY + 3, "rgba(247,234,208,0.75)", 2);
+    line(ctx, headX + side * 10, headY + 9, headX + side * 25, headY + 11, "rgba(247,234,208,0.6)", 2);
+  }
+  // A brass collar bell, so the fog always knows where Pip is.
+  ellipse(ctx, headX + facing * 2, headY + 20, 6, 6, "#ffd166");
+  // Hearts float up when Mina stops to pet her.
+  const heartAge = time - (state.catHeartAt || 0);
+  if (heartAge >= 0 && heartAge < 1400) {
+    const rise = heartAge * 0.045;
+    ctx.globalAlpha = 1 - heartAge / 1400;
+    for (const [dx, scale] of [[-14, 1], [12, 0.75]]) {
+      const hx = headX + dx;
+      const hy = headY - 42 - rise;
+      ctx.fillStyle = "#ff8fab";
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + 10 * scale);
+      ctx.bezierCurveTo(hx - 14 * scale, hy - 4 * scale, hx - 6 * scale, hy - 14 * scale, hx, hy - 5 * scale);
+      ctx.bezierCurveTo(hx + 6 * scale, hy - 14 * scale, hx + 14 * scale, hy - 4 * scale, hx, hy + 10 * scale);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
 }
 
 function drawSignalMast(ctx, state, time) {
@@ -883,6 +982,175 @@ function drawLookout(ctx, state, hotspots, hoverId, time) {
   ctx.fillText("← PIER", 1166, 485);
 
   drawMina(ctx, state, time);
+  drawCat(ctx, state, time);
+  drawHotspotLabels(ctx, hotspots, hoverId, state, time);
+}
+
+function drawHomecoming(ctx, state, hotspots, hoverId, time) {
+  drawSky(ctx, state, time);
+  drawSeaAndCliffs(ctx, state, time);
+  // The harbor beam sweeps in from the lamp behind the viewer, laying a
+  // golden road on the water for the returning boats.
+  const beam = ctx.createLinearGradient(1280, 240, 420, 520);
+  beam.addColorStop(0, "rgba(255,224,138,0.5)");
+  beam.addColorStop(1, "rgba(255,224,138,0)");
+  ctx.fillStyle = beam;
+  polygon(ctx, [[1280, 210], [1280, 330], [430, 560], [430, 470]], beam);
+  for (let i = 0; i < 22; i += 1) {
+    const gx = 470 + seeded(i + 500) * 640;
+    const gy = 486 + seeded(i + 540) * 120;
+    ellipse(ctx, gx, gy, 18 + seeded(i) * 24, 3, "rgba(255,224,150,0.32)");
+  }
+  drawFog(ctx, state, time);
+  drawPier(ctx);
+  drawLightPools(ctx, state, time);
+
+  // Fog bell on its frame, ready to say welcome instead of warning.
+  const bellX = 151;
+  line(ctx, bellX - 44, 602, bellX - 34, 356, "#2b1d17", 13);
+  line(ctx, bellX + 44, 602, bellX + 34, 356, "#2b1d17", 13);
+  line(ctx, bellX - 56, 356, bellX + 56, 356, "#2b1d17", 12);
+  line(ctx, bellX - 44, 470, bellX + 44, 470, "rgba(43,29,23,0.7)", 7);
+  const swing = state.welcomeChoice === "bell" ? Math.sin(time * 0.01) * 10 : Math.sin(time * 0.002) * 2;
+  ctx.save();
+  ctx.translate(bellX, 362);
+  ctx.rotate(swing * 0.012);
+  const bellGrad = ctx.createLinearGradient(-40, 0, 40, 0);
+  bellGrad.addColorStop(0, "#b97a1e");
+  bellGrad.addColorStop(0.5, "#ffd166");
+  bellGrad.addColorStop(1, "#a86614");
+  ctx.fillStyle = bellGrad;
+  ctx.beginPath();
+  ctx.moveTo(-16, 0);
+  ctx.quadraticCurveTo(-34, 44, -42, 92);
+  ctx.lineTo(42, 92);
+  ctx.quadraticCurveTo(34, 44, 16, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#7a4d0d";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ellipse(ctx, 0, 96, 44, 9, "#e8a83e");
+  ellipse(ctx, swing * 0.7, 112, 9, 9, "#5d3a08");
+  ctx.restore();
+  line(ctx, bellX + 34, 362, bellX + 48, 520, "#d9c39a", 5);
+  ellipse(ctx, bellX + 49, 528, 7, 10, "#b33a2b");
+  if (state.welcomeChoice === "bell") {
+    for (let i = 0; i < 3; i += 1) {
+      const radius = 62 + ((time * 0.05 + i * 34) % 102);
+      ctx.strokeStyle = `rgba(255,224,150,${0.55 - radius / 260})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(bellX, 430, radius, -0.7, 0.9);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = "#f4d58a";
+  roundedRect(ctx, bellX - 52, 540, 104, 28, 9);
+  ctx.fill();
+  ctx.fillStyle = "#173650";
+  ctx.font = "800 15px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("FOG BELL", bellX, 559);
+
+  // Mooring post and rope: loose loop until tied, taut line to the bow after.
+  const postX = 710;
+  ctx.fillStyle = "#2b1d17";
+  roundedRect(ctx, postX - 15, 496, 30, 112, 9);
+  ctx.fill();
+  ellipse(ctx, postX, 496, 21, 9, "#7a5638");
+  ctx.strokeStyle = "#d9c39a";
+  ctx.lineWidth = 6;
+  if (state.boatTied) {
+    ctx.beginPath();
+    ctx.moveTo(postX + 8, 512);
+    ctx.quadraticCurveTo(772, 548, 838, 528);
+    ctx.stroke();
+    ellipse(ctx, postX + 10, 512, 10, 8, "#e8d5ae");
+  } else {
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.ellipse(postX + 34, 588 - i * 8, 40 - i * 7, 11, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(postX + 30, 580);
+    ctx.quadraticCurveTo(790, 560, 838, 534);
+    ctx.stroke();
+  }
+  if (state.homecomingDone && state.promise) {
+    // The promise ribbon, knotted to the mooring post where every
+    // returning boat can see it.
+    const ribbonColors = { lio: "#3a86ff", harbor: "#ffd166", prove: "#e4572e" };
+    const ribbon = ribbonColors[state.promise] ?? "#3a86ff";
+    const flutter = Math.sin(time * 0.008) * 6;
+    polygon(ctx, [[postX - 4, 500], [postX + 44, 488 + flutter], [postX + 48, 508 + flutter], [postX + 2, 516]], ribbon);
+    polygon(ctx, [[postX - 2, 514], [postX + 30, 528 + flutter], [postX + 18, 546 + flutter], [postX - 6, 530]], ribbon);
+    ellipse(ctx, postX, 506, 8, 8, ribbon);
+    ellipse(ctx, postX, 506, 3.5, 3.5, "#fff7df");
+  }
+
+  // Lio's boat docked in the foreground, Lio standing and waving.
+  const bob = Math.sin(time * 0.0016) * 4;
+  ctx.save();
+  ctx.translate(0, bob);
+  polygon(ctx, [[792, 524], [1172, 524], [1092, 606], [856, 606]], "#071a2c");
+  polygon(ctx, [[792, 524], [1172, 524], [1150, 548], [814, 548]], "#b33a2b");
+  line(ctx, 992, 524, 992, 338, "#071a2c", 9);
+  polygon(ctx, [[1000, 348], [1000, 516], [1112, 516]], "rgba(238,244,248,0.94)");
+  polygon(ctx, [[984, 378], [984, 516], [898, 516]], "rgba(203,222,235,0.85)");
+  polygon(ctx, [[1052, 452], [1086, 516], [1038, 516]], "rgba(244,184,96,0.72)");
+  line(ctx, 992, 340, 806, 520, "rgba(7,26,44,0.72)", 3);
+  line(ctx, 992, 340, 1158, 520, "rgba(7,26,44,0.72)", 3);
+  ellipse(ctx, 992, 326, 12, 12, "#ffe29a");
+  ellipse(ctx, 992, 326, 30, 30, "rgba(255,209,102,0.3)");
+  // Lio at the rail.
+  const lioX = 918;
+  line(ctx, lioX - 10, 486, lioX - 14, 528, "#26313d", 13);
+  line(ctx, lioX + 12, 486, lioX + 18, 528, "#26313d", 13);
+  polygon(ctx, [[lioX - 26, 492], [lioX - 18, 438], [lioX + 22, 438], [lioX + 30, 492]], "#e4572e");
+  line(ctx, lioX - 20, 458, lioX + 24, 458, "#ffd166", 6);
+  const waveArm = Math.sin(time * 0.009) * 18;
+  line(ctx, lioX + 20, 448, lioX + 56, 402 + waveArm, "#e4572e", 12);
+  ellipse(ctx, lioX + 59, 398 + waveArm, 9, 9, "#c97b4a");
+  line(ctx, lioX - 20, 448, lioX - 44, 486, "#e4572e", 12);
+  ellipse(ctx, lioX - 46, 490, 9, 9, "#c97b4a");
+  ellipse(ctx, lioX, 414, 21, 24, "#c97b4a");
+  ctx.fillStyle = "#173650";
+  ctx.beginPath();
+  ctx.arc(lioX, 400, 22, Math.PI, 0);
+  ctx.fill();
+  line(ctx, lioX - 26, 400, lioX + 26, 400, "#ffd166", 6);
+  ellipse(ctx, lioX - 8, 414, 3, 4, "#17202a");
+  ellipse(ctx, lioX + 8, 414, 3, 4, "#17202a");
+  ctx.strokeStyle = "#6d3420";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(lioX, 420, 9, 0.12 * Math.PI, 0.88 * Math.PI);
+  ctx.stroke();
+  ellipse(ctx, lioX - 15, 424, 6, 4, "rgba(244,114,182,0.5)");
+  ellipse(ctx, lioX + 15, 424, 6, 4, "rgba(244,114,182,0.5)");
+  ctx.restore();
+  ellipse(ctx, 982, 622, 190, 10, "rgba(255,235,180,0.2)");
+
+  drawBram(ctx, state, time);
+  drawMina(ctx, state, time);
+  drawCat(ctx, state, time);
+  if (state.welcomeChoice === "scarf") {
+    // Bram's blue scarf streaming from Mina's raised hand.
+    const handX = state.playerX + 96;
+    const handY = 386 + Math.sin(time * 0.006) * 8;
+    const flutter = Math.sin(time * 0.012) * 14;
+    polygon(ctx, [[handX, handY], [handX + 88, handY - 26 + flutter], [handX + 96, handY + 8 + flutter], [handX + 6, handY + 22]], "#3a86ff");
+    line(ctx, handX + 8, handY + 6, handX + 90, handY - 8 + flutter, "#bde0fe", 5);
+  }
+  if (state.welcomeChoice === "lantern") {
+    const glow = ctx.createRadialGradient(380, 490, 6, 380, 490, 150);
+    glow.addColorStop(0, "rgba(255,230,160,0.75)");
+    glow.addColorStop(1, "rgba(255,230,160,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(230, 340, 300, 300);
+  }
   drawHotspotLabels(ctx, hotspots, hoverId, state, time);
 }
 
@@ -955,8 +1223,9 @@ function drawHotspotLabels(ctx, hotspots, hoverId, state, time) {
 
 export function drawScene(ctx, state, hotspots, hoverId, time) {
   ctx.clearRect(0, 0, 1280, 800);
-  if (state.view === "lookout") {
-    drawLookout(ctx, state, hotspots, hoverId, time);
+  if (state.view === "lookout" || state.view === "homecoming") {
+    if (state.view === "lookout") drawLookout(ctx, state, hotspots, hoverId, time);
+    else drawHomecoming(ctx, state, hotspots, hoverId, time);
     const lookoutVignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);
     lookoutVignette.addColorStop(0, "rgba(0,0,0,0)");
     lookoutVignette.addColorStop(1, "rgba(0,0,0,0.34)");
@@ -980,6 +1249,7 @@ export function drawScene(ctx, state, hotspots, hoverId, time) {
   drawCratesAndRope(ctx);
   drawBram(ctx, state, time);
   drawMina(ctx, state, time);
+  drawCat(ctx, state, time);
   drawHotspotLabels(ctx, hotspots, hoverId, state, time);
 
   const vignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);

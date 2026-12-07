@@ -128,6 +128,118 @@ export const LOOKOUT_HOTSPOTS = [
 
 export const SIGNAL_PATTERN = ["short", "short", "long"];
 
+// The homecoming is a third viewpoint at dawn: the lamp is lit, Lio's boat
+// has reached the dock, and Mina must secure it before choosing how the
+// harbor welcomes the boats home.
+export const HOMECOMING_HOTSPOTS = [
+  {
+    id: "fog-bell",
+    label: "Fog bell",
+    shortLabel: "Fog bell",
+    x: 92,
+    y: 300,
+    width: 118,
+    height: 300,
+    walkX: 238,
+    labelX: 151,
+    labelY: 282,
+  },
+  {
+    id: "mooring-rope",
+    label: "Mooring rope",
+    shortLabel: "Mooring rope",
+    x: 626,
+    y: 420,
+    width: 168,
+    height: 182,
+    walkX: 648,
+    labelX: 710,
+    labelY: 402,
+  },
+  {
+    id: "lio-home",
+    label: "Lio, home at last",
+    shortLabel: "Lio's boat",
+    x: 806,
+    y: 318,
+    width: 300,
+    height: 244,
+    walkX: 792,
+    labelX: 956,
+    labelY: 300,
+  },
+];
+
+export const WELCOME_CHOICES = [
+  {
+    id: "bell",
+    text: "Ring the fog bell",
+    speaker: "Bram",
+    line: "“Once for warning, once for welcome. Hear that, harbor? They are home.”",
+    ending: "The fog bell rings over the dawn water — not as a warning, but as thanks. Lio ties up beneath the golden beam, and three boats answer with their lamps.",
+    log: "Welcome rung on the fog bell. Three lamps answered.",
+  },
+  {
+    id: "scarf",
+    text: "Wave Bram's scarf",
+    speaker: "Lio",
+    line: "“I see it, Mina! Blue as the channel at dawn. I followed your light the whole way.”",
+    ending: "Mina waves Bram's blue scarf from the dock. Lio laughs, throws her the mooring line, and three boats turn into the golden beam behind him.",
+    log: "Welcome waved in Bram's blue. Three lamps answered.",
+  },
+  {
+    id: "lantern",
+    text: "Raise Bram's lantern",
+    speaker: "Bram",
+    line: "“A small light to greet a great one. That is the keeper's way, Mina.”",
+    ending: "Bram raises his old lantern beneath the harbor beam. Lio steps ashore into two lights at once, and the returning boats glow along the channel.",
+    log: "Welcome raised in lantern light. Three lamps answered.",
+  },
+];
+
+// The keeper's promise: Bram asks Mina why she keeps the light before she
+// runs. The answer is remembered all night — it colors her ribbon, Lio's
+// reply to the signal, the homecoming greeting, and the final ending text.
+// It never gates the puzzle; skipping it simply leaves the ribbon plain.
+export const PROMISE_CHOICES = [
+  {
+    id: "lio",
+    text: "For Lio.",
+    ribbon: "#3a86ff",
+    bramLine: "“For Lio, then. He is lucky — and so is this harbor. Pip will keep you company; she always knows when a keeper means it.”",
+    signalLine: "“Signal received, Mina! I knew you'd come for me. Holding for the channel — light the lamp and I will follow it home.”",
+    homeLine: "“Mina! You kept your promise. Throw me the mooring rope before the tide changes its mind!”",
+    ending: "On the dock, Mina unties the blue ribbon from her coat and knots it to the mooring post — a promise kept, where every returning boat can see it.",
+    log: "Promise kept: for Lio. Blue ribbon on the mooring post.",
+  },
+  {
+    id: "harbor",
+    text: "For every boat.",
+    ribbon: "#ffd166",
+    bramLine: "“For every boat. That is a keeper's answer, Mina. Pip approves — she only follows keepers who mean it.”",
+    signalLine: "“Signal received, Mina! The whole channel heard that. Holding steady — light the lamp and bring us all home.”",
+    homeLine: "“Mina! Your light found every one of us. Throw me the mooring rope before the tide changes its mind!”",
+    ending: "On the dock, Mina knots her gold ribbon to the mooring post. By full dawn, three crews have added ribbons of their own beside it.",
+    log: "Promise kept: for every boat. Gold ribbon on the mooring post.",
+  },
+  {
+    id: "prove",
+    text: "To prove I can.",
+    ribbon: "#e4572e",
+    bramLine: "“To prove it, eh? Good. Doubt makes careful keepers. Pip will watch — she is a stricter judge than I am.”",
+    signalLine: "“Signal received, Mina! Bram said you'd do it. Holding for the channel — light the lamp and prove him right.”",
+    homeLine: "“Mina! You did it — the whole harbor saw. Throw me the mooring rope before the tide changes its mind!”",
+    ending: "On the dock, Bram takes the red ribbon from Mina's coat and knots it to the mooring post himself. “Proven,” he says. “Keeper.”",
+    log: "Promise kept: proven. Red ribbon on the mooring post. — B.",
+  },
+];
+
+export const CAT_LINES = [
+  "Pip the harbor cat headbutts Mina's boot, then looks pointedly at the lamp. Supervision, apparently.",
+  "Pip purrs like a small foghorn. Somewhere in the fog, a gull reconsiders its life choices.",
+  "Pip sits, tail curled neatly, and watches Mina work. The harbor's strictest judge is satisfied — for now.",
+];
+
 // Right-click / long-press style examine lines: optional depth that never
 // gates the solution, so curious players get story without a longer chain.
 export const EXAMINE_LINES = {
@@ -141,6 +253,9 @@ export const EXAMINE_LINES = {
   "lio-boat": "Lio's sail has a patched corner shaped almost like a fish. He insists it makes the boat faster.",
   "tide-gauge": "The needle is sinking toward the red band. When it arrives, the channel stops being forgiving.",
   "return-pier": "The pier boards are wet, familiar, and exactly where Mina left them.",
+  "fog-bell": "The fog bell has warned a hundred boats. This morning it gets to say something kinder.",
+  "mooring-rope": "A salt-stiff mooring rope, looped and ready. Lio's boat is drifting a hand's breadth from the post.",
+  "lio-home": "Lio, twelve years old, grinning through fog and dawn. His patched sail made it home after all.",
 };
 
 export const ITEM_DEFS = {
@@ -208,7 +323,9 @@ export const DIALOGUE_CHOICES = [
 ];
 
 export function objectiveFor(state) {
-  if (state.lampLit) return "The harbor lamp is lit. The boats can come home.";
+  if (state.homecomingDone) return "Lio is home. The harbor light holds.";
+  if (state.lampLit && !state.boatTied) return "Tie Lio's boat to the mooring post.";
+  if (state.lampLit) return "Choose how to welcome the boats home.";
   if (state.lampOiled && state.lensClean && state.inventory.includes("sparkKit") && !state.signalAnswered) {
     return "Signal Lio from the mast: two short flashes, one long.";
   }
@@ -228,7 +345,9 @@ export function objectiveFor(state) {
 }
 
 export function hintFor(state) {
-  if (state.lampLit) return "You did it. Restart if you want to hear Bram's other stories.";
+  if (state.homecomingDone) return "You did it. Restart if you want to hear Bram's other stories.";
+  if (state.lampLit && !state.boatTied) return "Click the mooring rope to secure Lio's boat to the post.";
+  if (state.lampLit) return "Pick a welcome: the fog bell, Bram's scarf, or Bram's lantern. Each ends the morning differently.";
   if (!state.talkedToBram) return "Click Bram. He knows what the lamp needs and remembers what you have done.";
   if (state.lampOiled && !state.lensClean) {
     return state.inventory.includes("scarf")

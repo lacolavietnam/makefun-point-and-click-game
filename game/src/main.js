@@ -1,11 +1,15 @@
 import { drawScene } from "./art.js";
 import {
+  CAT_LINES,
   DIALOGUE_CHOICES,
   EXAMINE_LINES,
+  HOMECOMING_HOTSPOTS,
   HOTSPOTS,
   ITEM_DEFS,
   LOOKOUT_HOTSPOTS,
+  PROMISE_CHOICES,
   SIGNAL_PATTERN,
+  WELCOME_CHOICES,
   hintFor,
   objectiveFor,
 } from "./story.js";
@@ -21,6 +25,8 @@ const objectiveEl = document.querySelector("#objective-text");
 const inventoryEl = document.querySelector("#inventory-items");
 const statusEl = document.querySelector("#status");
 const endingEl = document.querySelector("#ending");
+const endingTextEl = document.querySelector("#ending-text");
+const endingLogEl = document.querySelector("#ending-log");
 const soundButton = document.querySelector("#sound-button");
 
 const ITEM_ICONS = {
@@ -62,6 +68,14 @@ function freshState() {
     signalFlashKind: "short",
     pose: "idle",
     focusedHotspotId: null,
+    boatTied: false,
+    welcomeChoice: null,
+    homecomingDone: false,
+    answeredAt: 0,
+    promise: null,
+    catX: 364,
+    catPets: 0,
+    catHeartAt: 0,
   };
 }
 
@@ -75,7 +89,8 @@ function resetGame(shot = "") {
 
   if (shot === "cover") {
     state.pose = "point";
-    say("Bram, the old keeper", "“Mina, the lamp died with the tide. No light, no safe boats.”");
+    say("Bram, the old keeper", "“Mina, the lamp died with the tide. Before you run — why do you keep this light?”");
+    renderPromiseChoices();
   } else if (shot === "dialogue") {
     state.playerX = 420;
     state.targetX = 420;
@@ -85,6 +100,8 @@ function resetGame(shot = "") {
   } else if (shot === "cabinet") {
     state.playerX = 948;
     state.targetX = 948;
+    state.catX = 852;
+    state.promise = "lio";
     state.talkedToBram = true;
     state.cabinetOpen = true;
     state.tookCabinetItems = true;
@@ -96,6 +113,8 @@ function resetGame(shot = "") {
     state.view = "lookout";
     state.playerX = 405;
     state.targetX = 405;
+    state.catX = 312;
+    state.promise = "lio";
     state.talkedToBram = true;
     state.cabinetOpen = true;
     state.tookCabinetItems = true;
@@ -108,8 +127,11 @@ function resetGame(shot = "") {
     say("Mina", "“Two short flashes sent. One long now, Lio — hold for the channel and watch for my light.”");
     renderSignalChoices();
   } else if (shot === "ending") {
-    state.playerX = 980;
-    state.targetX = 980;
+    state.view = "homecoming";
+    state.playerX = 512;
+    state.targetX = 512;
+    state.catX = 424;
+    state.promise = "lio";
     state.talkedToBram = true;
     state.cabinetOpen = true;
     state.tookCabinetItems = true;
@@ -117,11 +139,18 @@ function resetGame(shot = "") {
     state.lensClean = true;
     state.signalAnswered = true;
     state.lampLit = true;
+    state.boatTied = true;
+    state.welcomeChoice = "bell";
+    state.homecomingDone = true;
+    state.answeredAt = performance.now() - 4200;
     state.inventory = ["key", "sparkKit", "scarf"];
+    endingTextEl.textContent = `${WELCOME_CHOICES[0].ending} ${PROMISE_CHOICES[0].ending}`;
+    endingLogEl.textContent = `Keeper's log — dawn. Lamp relit, Lio home. ${WELCOME_CHOICES[0].log} ${PROMISE_CHOICES[0].log}`;
     endingEl.hidden = false;
-    say("Bram", "“There she is. The harbor remembers its way home.”");
+    say("Bram", WELCOME_CHOICES[0].line);
   } else {
-    say("Bram, the old keeper", "“Mina, the lamp died with the tide. No light, no safe boats.”");
+    say("Bram, the old keeper", "“Mina, the lamp died with the tide. Before you run — why do you keep this light?”");
+    renderPromiseChoices();
   }
 
   renderInventory();
@@ -164,8 +193,84 @@ function renderChoices() {
   choicesEl.hidden = false;
 }
 
+function promiseChoice() {
+  return PROMISE_CHOICES.find((choice) => choice.id === state.promise) ?? null;
+}
+
+function renderPromiseChoices() {
+  choicesEl.replaceChildren();
+  for (const choice of PROMISE_CHOICES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = choice.text;
+    button.dataset.promise = choice.id;
+    button.addEventListener("click", () => {
+      state.promise = choice.id;
+      state.talkedToBram = true;
+      playChime([440, 587, 740]);
+      say("Bram", choice.bramLine, true);
+      updateObjective();
+    });
+    choicesEl.append(button);
+  }
+  choicesEl.hidden = false;
+}
+
 function currentHotspots() {
-  return state.view === "lookout" ? LOOKOUT_HOTSPOTS : HOTSPOTS;
+  if (state.view === "lookout") return LOOKOUT_HOTSPOTS;
+  if (state.view === "homecoming") return HOMECOMING_HOTSPOTS;
+  return HOTSPOTS;
+}
+
+function renderWelcomeChoices() {
+  choicesEl.replaceChildren();
+  for (const choice of WELCOME_CHOICES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = choice.text;
+    button.dataset.welcome = choice.id;
+    button.addEventListener("click", () => chooseWelcome(choice));
+    choicesEl.append(button);
+  }
+  choicesEl.hidden = false;
+}
+
+function chooseWelcome(choice) {
+  ensureAudio();
+  state.welcomeChoice = choice.id;
+  state.homecomingDone = true;
+  state.answeredAt = performance.now();
+  state.pose = choice.id === "scarf" ? "point" : "idle";
+  if (choice.id === "bell") {
+    playTone(196, 1.1, "triangle");
+    playTone(294, 0.9, "sine", 0.08);
+    playTone(196, 1.0, "triangle", 0.55);
+  } else if (choice.id === "scarf") {
+    playChime([587, 740, 880, 1174]);
+  } else {
+    playChime([440, 587, 740]);
+    playHorn();
+  }
+  const promise = promiseChoice();
+  endingTextEl.textContent = promise ? `${choice.ending} ${promise.ending}` : choice.ending;
+  endingLogEl.textContent = `Keeper's log — dawn. Lamp relit, Lio home. ${choice.log}${promise ? ` ${promise.log}` : ""}`;
+  endingEl.hidden = false;
+  say(choice.speaker, choice.line);
+  updateObjective();
+}
+
+function enterHomecoming() {
+  state.view = "homecoming";
+  state.playerX = 512;
+  state.targetX = 512;
+  state.facing = 1;
+  state.selectedItem = null;
+  pendingAction = null;
+  playHorn();
+  const promise = promiseChoice();
+  say("Lio", promise ? promise.homeLine : "“Mina! Your light found me. Throw me the mooring rope before the tide changes its mind!”");
+  renderInventory();
+  updateObjective();
 }
 
 function renderSignalChoices() {
@@ -216,7 +321,8 @@ function sendSignalFlash(kind) {
   state.signalInput = [];
   playHorn();
   playChime([523, 659, 784]);
-  say("Lio, across the water", "“Signal received, Mina! Holding for the channel — light the lamp and I will follow it home.”");
+  const promise = promiseChoice();
+  say("Lio, across the water", promise ? promise.signalLine : "“Signal received, Mina! Holding for the channel — light the lamp and I will follow it home.”");
   choicesEl.replaceChildren();
   const back = document.createElement("button");
   back.type = "button";
@@ -270,6 +376,7 @@ function updateObjective() {
     lens: state.lensClean,
     signal: state.signalAnswered,
     flame: state.lampLit,
+    home: state.homecomingDone,
   };
   for (const step of document.querySelectorAll("#progress [data-step]")) {
     step.classList.toggle("done", Boolean(done[step.dataset.step]));
@@ -403,6 +510,28 @@ function interact(spot, itemId = state.selectedItem) {
   if (spot.id === "harbor-lamp") return useHarborLamp(itemId);
   if (spot.id === "signal-mast") return enterLookout();
   if (spot.id === "return-pier") return leaveLookout();
+  if (spot.id === "mooring-rope") return tieBoat();
+  if (spot.id === "fog-bell") {
+    if (!state.boatTied) {
+      playTone(220, 0.16, "square");
+      say("Mina", "“Secure Lio's boat first. A welcome is no use if the tide takes him back out.”");
+    } else if (!state.homecomingDone) {
+      chooseWelcome(WELCOME_CHOICES[0]);
+    } else {
+      say("Bram", "“Once for warning, once for welcome. That will do, bell.”");
+    }
+    return;
+  }
+  if (spot.id === "lio-home") {
+    playHorn();
+    say("Lio", state.homecomingDone
+      ? "“Home, Mina. Tell Bram his scarf smells of lamp oil and heroism.”"
+      : state.boatTied
+        ? "“Tied fast! Now — bell, scarf, or lantern? Make it a proper harbor welcome.”"
+        : "“Nearly there! The mooring rope, Mina — I am drifting past the post.”");
+    if (state.boatTied && !state.homecomingDone) renderWelcomeChoices();
+    return;
+  }
   if (spot.id === "signal-lantern") {
     if (state.signalAnswered) {
       say("Mina", "“Signal sent and answered. Lio's lamp is steady in the channel.”");
@@ -425,9 +554,25 @@ function interact(spot, itemId = state.selectedItem) {
   }
 }
 
+function tieBoat() {
+  if (state.boatTied) {
+    say("Mina", "“Tied fast with a keeper's knot. Lio is not drifting anywhere.”");
+    if (!state.homecomingDone) renderWelcomeChoices();
+    return;
+  }
+  state.boatTied = true;
+  playChime([392, 523, 659]);
+  say("Lio", "“Got it! Tied fast. Now give the harbor a welcome it will remember, Mina.”");
+  renderWelcomeChoices();
+  updateObjective();
+}
+
 function talkToBram(itemId) {
   state.talkedToBram = true;
-  if (state.lampLit) {
+  if (!state.promise && !state.lampLit && !itemId) {
+    say("Bram", "“Before the running starts, Mina — why do you keep this light?”");
+    renderPromiseChoices();
+  } else if (state.lampLit) {
     say("Bram", "“You brought the light back, Mina. Lio will owe you a song and probably a fish.”");
   } else if (itemId === "fullFlask") {
     say("Bram", "“Good. That oil belongs in the lamp reservoir, not on my boots.”");
@@ -526,9 +671,9 @@ function useHarborLamp(itemId) {
     say("Mina", "“The lamp is ready, but Lio has not had the signal. Two short, one long from the mast first.”");
   } else if (itemId === "sparkKit" && state.lampOiled) {
     state.lampLit = true;
-    endingEl.hidden = false;
     playChime([523, 659, 784, 1046]);
-    say("Bram", "“There she is. The harbor remembers its way home.”");
+    enterHomecoming();
+    return;
   } else if (itemId === "sparkKit") {
     playTone(220, 0.16, "square");
     say("Mina", "“Not yet. A spark on a dry lamp gives smoke, and Bram gives lectures.”");
@@ -579,14 +724,24 @@ canvas.addEventListener("contextmenu", (event) => {
 canvas.addEventListener("click", (event) => {
   ensureAudio();
   const point = canvasPoint(event);
+  if (Math.abs(point.x - state.catX) < 38 && point.y > 512 && point.y < 606) {
+    state.catPets += 1;
+    state.catHeartAt = performance.now();
+    playTone(98, 0.35, "triangle");
+    playTone(147, 0.3, "sine", 0.08);
+    say("Mina", `“${CAT_LINES[(state.catPets - 1) % CAT_LINES.length]}”`);
+    if (state.boatTied && !state.homecomingDone) renderWelcomeChoices();
+    else if (state.view === "lookout" && !state.signalAnswered) renderSignalChoices();
+    return;
+  }
   const spot = hotspotAt(point.x, point.y);
   if (spot) {
     walkToSpot(spot);
     return;
   }
   if (point.y > 470 && point.y < 640) {
-    const maxX = state.view === "lookout" ? 1120 : 1010;
-    state.targetX = Math.max(330, Math.min(maxX, point.x));
+    const maxX = state.view === "lookout" ? 1120 : state.view === "homecoming" ? 800 : 1010;
+    state.targetX = Math.max(state.view === "homecoming" ? 240 : 330, Math.min(maxX, point.x));
     state.facing = state.targetX >= state.playerX ? 1 : -1;
     pendingAction = null;
   }
@@ -609,8 +764,8 @@ document.querySelector("#ending-restart").addEventListener("click", () => resetG
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  const minX = state.view === "lookout" ? 330 : 360;
-  const maxX = state.view === "lookout" ? 1120 : 1010;
+  const minX = state.view === "lookout" ? 330 : state.view === "homecoming" ? 240 : 360;
+  const maxX = state.view === "lookout" ? 1120 : state.view === "homecoming" ? 800 : 1010;
   if (key === "arrowleft" || key === "a") {
     state.targetX = Math.max(minX, state.playerX - 90);
     state.facing = -1;
@@ -660,13 +815,19 @@ window.addEventListener("keydown", (event) => {
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  // Pip trots after Mina, settling a respectful distance behind her boots.
+  const catTarget = Math.max(120, Math.min(1140, state.playerX - 92));
+  const catDistance = catTarget - state.catX;
+  if (Math.abs(catDistance) > 3) {
+    state.catX += Math.sign(catDistance) * Math.min(Math.abs(catDistance), 240 * dt);
+  }
   const distance = state.targetX - state.playerX;
   if (Math.abs(distance) > 2) {
     const step = Math.sign(distance) * Math.min(Math.abs(distance), 285 * dt);
     state.playerX += step;
     state.facing = step >= 0 ? 1 : -1;
   } else if (pendingAction) {
-    const spot = [...HOTSPOTS, ...LOOKOUT_HOTSPOTS].find((item) => item.id === pendingAction.spotId);
+    const spot = [...HOTSPOTS, ...LOOKOUT_HOTSPOTS, ...HOMECOMING_HOTSPOTS].find((item) => item.id === pendingAction.spotId);
     const itemId = pendingAction.itemId;
     pendingAction = null;
     if (spot) interact(spot, itemId);
@@ -691,5 +852,12 @@ window.__lastTideState = () => ({
   targetX: Math.round(state.targetX),
   selectedItem: state.selectedItem,
   focusedHotspotId: state.focusedHotspotId,
+  boatTied: state.boatTied,
+  welcomeChoice: state.welcomeChoice,
+  homecomingDone: state.homecomingDone,
+  answeredBoats: state.answeredAt ? Math.min(3, Math.floor((performance.now() - state.answeredAt) / 900) + 1) : 0,
+  promise: state.promise,
+  catX: Math.round(state.catX),
+  catPets: state.catPets,
 });
 requestAnimationFrame(frame);
