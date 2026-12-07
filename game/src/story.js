@@ -322,6 +322,27 @@ export const DIALOGUE_CHOICES = [
   },
 ];
 
+// Mina's emotional arc, readable at a glance: her face, the painted badge
+// above her head, and the dialogue speaker label all follow the same mood.
+// It is derived from story state only — it never gates the puzzle.
+export const MOODS = {
+  worried: { label: "worried", glyph: "!", color: "#7dd3fc" },
+  determined: { label: "determined", glyph: "★", color: "#ffd166" },
+  focused: { label: "focused", glyph: "◎", color: "#35d0ba" },
+  hopeful: { label: "hopeful", glyph: "✦", color: "#f9a8d4" },
+  joyful: { label: "joyful", glyph: "♥", color: "#fb7185" },
+};
+
+export function moodFor(state) {
+  if (state.homecomingDone || state.lampLit) return "joyful";
+  if (state.signalAnswered) return "hopeful";
+  if (state.view === "lookout" || state.signalInput.length > 0) return "determined";
+  if (state.selectedItem === "scarf" || state.selectedItem === "sparkKit"
+    || (state.lampOiled && !state.lensClean && state.inventory.includes("scarf"))) return "focused";
+  if (state.promise || state.signalInput.length > 0 || state.talkedToBram) return "determined";
+  return "worried";
+}
+
 export function objectiveFor(state) {
   if (state.homecomingDone) return "Lio is home. The harbor light holds.";
   if (state.lampLit && !state.boatTied) return "Tie Lio's boat to the mooring post.";

@@ -7,10 +7,12 @@ import {
   HOTSPOTS,
   ITEM_DEFS,
   LOOKOUT_HOTSPOTS,
+  MOODS,
   PROMISE_CHOICES,
   SIGNAL_PATTERN,
   WELCOME_CHOICES,
   hintFor,
+  moodFor,
   objectiveFor,
 } from "./story.js";
 
@@ -43,6 +45,8 @@ let state;
 let hoverId = null;
 let pendingAction = null;
 let audioContext = null;
+let ambientGain = null;
+let ambientBellTimer = null;
 let lastFrame = performance.now();
 
 function freshState() {
@@ -76,7 +80,16 @@ function freshState() {
     catX: 364,
     catPets: 0,
     catHeartAt: 0,
+    feedback: null,
   };
+}
+
+// The harbor answers every touch: each successful step (and each guard
+// that turns Mina away) bursts painted rings, star motes and a floating
+// deed label at the hotspot, so progress is visible the instant it happens
+// instead of only in the dialogue line. Pure feedback — never gates play.
+function celebrate(x, y, text, color = "#ffd166") {
+  state.feedback = { x, y, text, color, at: performance.now() };
 }
 
 function resetGame(shot = "") {
@@ -108,6 +121,8 @@ function resetGame(shot = "") {
     state.lampOiled = true;
     state.inventory = ["key", "flask", "sparkKit", "scarf"];
     state.selectedItem = "scarf";
+    celebrate(560, 322, "OIL + SPARK READY ✦", "#35d0ba");
+    state.feedback.at = performance.now() - 380;
     say("Mina", "“Oil and spark are ready, but salt has filmed the lens. Bram's scarf should clear it.”");
   } else if (shot === "lookout") {
     state.view = "lookout";
@@ -124,6 +139,8 @@ function resetGame(shot = "") {
     state.signalInput = ["short", "short"];
     state.signalFlashAt = performance.now();
     state.signalFlashKind = "long";
+    celebrate(245, 438, "2 SHORT SENT ✦", "#7dd3fc");
+    state.feedback.at = performance.now() - 380;
     say("Mina", "“Two short flashes sent. One long now, Lio — hold for the channel and watch for my light.”");
     renderSignalChoices();
   } else if (shot === "ending") {
@@ -147,6 +164,8 @@ function resetGame(shot = "") {
     endingTextEl.textContent = `${WELCOME_CHOICES[0].ending} ${PROMISE_CHOICES[0].ending}`;
     endingLogEl.textContent = `Keeper's log — dawn. Lamp relit, Lio home. ${WELCOME_CHOICES[0].log} ${PROMISE_CHOICES[0].log}`;
     endingEl.hidden = false;
+    celebrate(1052, 238, "3 LAMPS ANSWER ♥", "#fb7185");
+    state.feedback.at = performance.now() - 380;
     say("Bram", WELCOME_CHOICES[0].line);
   } else {
     say("Bram, the old keeper", "“Mina, the lamp died with the tide. Before you run — why do you keep this light?”");
@@ -159,7 +178,13 @@ function resetGame(shot = "") {
 }
 
 function say(speaker, line, showChoices = false) {
-  speakerEl.textContent = speaker;
+  // The speaker label carries the character's mood, so the emotional arc
+  // (worried → determined → focused → hopeful → joyful) reads in dialogue too.
+  const mood = speaker.startsWith("Mina") ? MOODS[moodFor(state)].label
+    : speaker.startsWith("Bram") ? (state.lampLit ? "relieved" : "worried")
+    : speaker.startsWith("Lio") ? (state.lampLit ? "joyful" : "hopeful")
+    : null;
+  speakerEl.textContent = mood ? `${speaker} · ${mood}` : speaker;
   dialogueEl.textContent = line;
   statusEl.textContent = `${speaker}: ${line}`;
   if (showChoices) renderChoices();
@@ -180,6 +205,7 @@ function renderChoices() {
       state.bramTopics.add(choice.id);
       if ((choice.id === "boats" || choice.id === "lens") && !state.inventory.includes("scarf")) {
         state.inventory.push("scarf");
+        celebrate(278, 330, "BRAM'S SCARF ✦", "#3a86ff");
         renderInventory();
         playChime([440, 587]);
       } else {
@@ -207,6 +233,7 @@ function renderPromiseChoices() {
     button.addEventListener("click", () => {
       state.promise = choice.id;
       state.talkedToBram = true;
+      celebrate(452, 330, "PROMISE KEPT IN MIND ✦", choice.ribbon);
       playChime([440, 587, 740]);
       say("Bram", choice.bramLine, true);
       updateObjective();
@@ -239,6 +266,7 @@ function chooseWelcome(choice) {
   ensureAudio();
   state.welcomeChoice = choice.id;
   state.homecomingDone = true;
+  celebrate(1052, 238, "3 LAMPS ANSWER ♥", "#fb7185");
   state.answeredAt = performance.now();
   state.pose = choice.id === "scarf" ? "point" : "idle";
   if (choice.id === "bell") {
@@ -304,6 +332,7 @@ function sendSignalFlash(kind) {
   const expected = SIGNAL_PATTERN.slice(0, state.signalInput.length).join("-");
   if (sent !== expected) {
     state.signalInput = [];
+    celebrate(245, 438, "NOT THE SIGNAL", "#94a3b8");
     playTone(233, 0.25, "triangle", 0.12);
     say("Mina", "“That was not the harbor signal. Two short, one long — again, carefully.”");
     renderSignalChoices();
@@ -319,6 +348,7 @@ function sendSignalFlash(kind) {
   }
   state.signalAnswered = true;
   state.signalInput = [];
+  celebrate(675, 330, "LIO ANSWERED ✦", "#f9a8d4");
   playHorn();
   playChime([523, 659, 784]);
   const promise = promiseChoice();
@@ -423,6 +453,7 @@ function useInventoryItem(itemId) {
     removeItem("wick");
     state.inventory.push("sparkKit");
     selectItem("sparkKit");
+    celebrate(state.playerX, 330, "SPARK KIT READY ✦", "#ffd166");
     playChime([523, 659, 784]);
     say("Mina", "“Flint against steel, wick tucked close. One spark kit, ready when the lamp is.”");
     renderInventory();
@@ -450,7 +481,53 @@ function ensureAudio() {
     audioContext = new AudioCtor();
   }
   if (audioContext.state === "suspended") audioContext.resume();
+  startAmbientHarbor(audioContext);
   return audioContext;
+}
+
+// The harbor breathes in sound too: slow filtered-noise waves under the
+// pier and a far-off fog bell, started on the first interaction (browser
+// autoplay rules) and silenced with the same Sound toggle as every cue.
+function startAmbientHarbor(audio) {
+  if (ambientGain) {
+    ambientGain.gain.setTargetAtTime(0.05, audio.currentTime, 0.8);
+    return;
+  }
+  const seconds = 4;
+  const buffer = audio.createBuffer(1, audio.sampleRate * seconds, audio.sampleRate);
+  const channel = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < channel.length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.02 * white) / 1.02;
+    channel[i] = last * 3.2;
+  }
+  const waves = audio.createBufferSource();
+  waves.buffer = buffer;
+  waves.loop = true;
+  const filter = audio.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 420;
+  ambientGain = audio.createGain();
+  ambientGain.gain.value = 0;
+  ambientGain.gain.setTargetAtTime(0.05, audio.currentTime, 1.2);
+  const swell = audio.createOscillator();
+  swell.frequency.value = 0.09;
+  const swellDepth = audio.createGain();
+  swellDepth.gain.value = 0.022;
+  swell.connect(swellDepth).connect(ambientGain.gain);
+  waves.connect(filter).connect(ambientGain).connect(audio.destination);
+  waves.start();
+  swell.start();
+  ambientBellTimer = window.setInterval(() => {
+    if (state.soundOn && !state.lampLit) playTone(147, 1.6, "sine");
+  }, 17000);
+}
+
+function silenceAmbientHarbor() {
+  if (ambientGain && audioContext) {
+    ambientGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.25);
+  }
 }
 
 function playTone(frequency, duration = 0.12, type = "sine", delay = 0) {
@@ -561,6 +638,7 @@ function tieBoat() {
     return;
   }
   state.boatTied = true;
+  celebrate(710, 420, "TIED FAST ✓", "#35d0ba");
   playChime([392, 523, 659]);
   say("Lio", "“Got it! Tied fast. Now give the harbor a welcome it will remember, Mina.”");
   renderWelcomeChoices();
@@ -601,6 +679,7 @@ function useOilCask(itemId) {
   if (itemId === "flask") {
     replaceItem("flask", "fullFlask");
     state.selectedItem = null;
+    celebrate(524, 470, "FLASK FULL ✓", "#ffb703");
     playChime([392, 523]);
     say("Mina", "“Full to the brim. Amber oil, no spills, and only a little on my sleeve.”");
   } else if (itemId === "fullFlask") {
@@ -620,9 +699,11 @@ function useCabinet(itemId) {
     state.tookCabinetItems = true;
     state.inventory.push("flint", "wick");
     state.selectedItem = null;
+    celebrate(693, 380, "CABINET OPEN ✓", "#35d0ba");
     playChime([330, 440, 587]);
     say("Mina", "“The key turns like it remembers me. Flint striker, cotton wick — Bram's emergency spark.”");
   } else if (!state.cabinetOpen) {
+    celebrate(693, 380, "LOCKED", "#94a3b8");
     playTone(196, 0.14, "square");
     say("Mina", "“Locked. The keyhole is wave-shaped, just like my brass key.”");
   } else {
@@ -651,6 +732,7 @@ function useHarborLamp(itemId) {
   if (itemId === "scarf" && !state.lensClean) {
     state.lensClean = true;
     state.selectedItem = null;
+    celebrate(1102, 300, "LENS CLEAR ✦", "#7dd3fc");
     playChime([587, 740, 880]);
     say("Mina", "“Salt gone. The lens is clear as a held breath — now the spark can do its work.”");
   } else if (itemId === "scarf") {
@@ -659,14 +741,17 @@ function useHarborLamp(itemId) {
     removeItem("fullFlask");
     state.inventory.push("flask");
     state.lampOiled = true;
+    celebrate(1102, 300, "LAMP OILED ✓", "#ffb703");
     playChime([440, 554, 659]);
     say("Mina", state.lensClean
       ? "“Oil in the reservoir, wick drinking it up. Now I need a spark, not a miracle.”"
       : "“Oil in the reservoir. But that salt-filmed lens would scatter the beam — it needs polishing.”");
   } else if (itemId === "sparkKit" && state.lampOiled && !state.lensClean) {
+    celebrate(1102, 300, "POLISH FIRST", "#94a3b8");
     playTone(220, 0.16, "square");
     say("Mina", "“Not yet. Salt has filmed the lens; Bram's scarf should polish it clear first.”");
   } else if (itemId === "sparkKit" && state.lampOiled && !state.signalAnswered) {
+    celebrate(1102, 300, "SIGNAL FIRST", "#94a3b8");
     playTone(220, 0.16, "square");
     say("Mina", "“The lamp is ready, but Lio has not had the signal. Two short, one long from the mast first.”");
   } else if (itemId === "sparkKit" && state.lampOiled) {
@@ -675,6 +760,7 @@ function useHarborLamp(itemId) {
     enterHomecoming();
     return;
   } else if (itemId === "sparkKit") {
+    celebrate(1102, 300, "OIL FIRST", "#94a3b8");
     playTone(220, 0.16, "square");
     say("Mina", "“Not yet. A spark on a dry lamp gives smoke, and Bram gives lectures.”");
   } else if (itemId === "flint" || itemId === "wick") {
@@ -757,6 +843,7 @@ soundButton.addEventListener("click", () => {
   state.soundOn = !state.soundOn;
   updateSoundButton();
   if (state.soundOn) playTone(523, 0.1, "sine");
+  else silenceAmbientHarbor();
 });
 
 document.querySelector("#restart-button").addEventListener("click", () => resetGame());
@@ -799,6 +886,7 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "m") {
     state.soundOn = !state.soundOn;
     updateSoundButton();
+    if (!state.soundOn) silenceAmbientHarbor();
   } else if (key === "r") {
     resetGame();
   } else if (key === "escape") {
@@ -859,5 +947,7 @@ window.__lastTideState = () => ({
   promise: state.promise,
   catX: Math.round(state.catX),
   catPets: state.catPets,
+  ambientOn: Boolean(ambientGain && state.soundOn),
+  feedback: state.feedback ? state.feedback.text : null,
 });
 requestAnimationFrame(frame);

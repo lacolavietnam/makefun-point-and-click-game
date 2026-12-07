@@ -1,3 +1,5 @@
+import { MOODS, moodFor } from "./story.js";
+
 const TAU = Math.PI * 2;
 
 function seeded(index) {
@@ -78,6 +80,8 @@ function drawSky(ctx, state, time) {
   ellipse(ctx, 1144, 122, 7, 5, "rgba(190,150,80,0.35)");
   ellipse(ctx, 1158, 92, 5, 4, "rgba(190,150,80,0.3)");
 
+  drawAurora(ctx, state, time);
+
   ctx.fillStyle = "rgba(220,235,248,0.16)";
   for (let i = 0; i < 7; i += 1) {
     const drift = ((time * 0.006 * (i % 3 + 1)) % 1500) - 180;
@@ -86,6 +90,120 @@ function drawSky(ctx, state, time) {
     ellipse(ctx, x, y, 92, 20, "rgba(220,235,248,0.13)");
     ellipse(ctx, x + 58, y - 13, 66, 24, "rgba(220,235,248,0.12)");
     ellipse(ctx, x + 112, y + 2, 78, 17, "rgba(220,235,248,0.1)");
+  }
+}
+
+// The harbor breathes: aurora ribbons ripple over the fog before dawn and
+// fade as the lamp takes over, so the sky itself tells the night's arc —
+// cold and waiting on the cover, golden and answered by the ending.
+function drawAurora(ctx, state, time) {
+  const strength = state.lampLit ? 0.16 : 1;
+  const ribbons = [
+    { baseY: 92, amp: 30, width: 66, color: "53,208,186", alpha: 0.11, speed: 0.00042, phase: 0 },
+    { baseY: 134, amp: 36, width: 82, color: "94,234,212", alpha: 0.07, speed: 0.00031, phase: 2.1 },
+    { baseY: 60, amp: 22, width: 46, color: "167,139,250", alpha: 0.07, speed: 0.00053, phase: 4.4 },
+    { baseY: 172, amp: 26, width: 40, color: "255,209,102", alpha: 0.04, speed: 0.00026, phase: 1.2 },
+  ];
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const ribbon of ribbons) {
+    for (let layer = 0; layer < 3; layer += 1) {
+      ctx.beginPath();
+      for (let x = -40; x <= 1320; x += 40) {
+        const wave = Math.sin(x * 0.0042 + time * ribbon.speed + ribbon.phase) * ribbon.amp
+          + Math.sin(x * 0.011 - time * ribbon.speed * 1.7 + ribbon.phase) * ribbon.amp * 0.32;
+        const y = ribbon.baseY + wave + layer * ribbon.width * 0.22;
+        if (x === -40) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      for (let x = 1320; x >= -40; x -= 40) {
+        const wave = Math.sin(x * 0.0042 + time * ribbon.speed + ribbon.phase) * ribbon.amp
+          + Math.sin(x * 0.011 - time * ribbon.speed * 1.7 + ribbon.phase) * ribbon.amp * 0.32;
+        const taper = Math.sin((x + 40) / 1360 * Math.PI);
+        ctx.lineTo(x, ribbon.baseY + wave + ribbon.width * (0.35 + taper * 0.85) + layer * ribbon.width * 0.22);
+      }
+      ctx.closePath();
+      const fade = ctx.createLinearGradient(0, ribbon.baseY - ribbon.amp, 0, ribbon.baseY + ribbon.width * 1.7);
+      fade.addColorStop(0, `rgba(${ribbon.color},${ribbon.alpha * strength * (1 - layer * 0.3)})`);
+      fade.addColorStop(1, `rgba(${ribbon.color},0)`);
+      ctx.fillStyle = fade;
+      ctx.fill();
+    }
+    // Vertical rays shimmering down from the brightest ribbon edge.
+    if (ribbon.alpha >= 0.1) {
+      for (let i = 0; i < 26; i += 1) {
+        const x = 30 + i * 50 + Math.sin(time * 0.0004 + i) * 12;
+        const wave = Math.sin(x * 0.0042 + time * ribbon.speed + ribbon.phase) * ribbon.amp;
+        const rayAlpha = (0.02 + 0.03 * Math.abs(Math.sin(time * 0.0011 + i * 1.7))) * strength;
+        line(ctx, x, ribbon.baseY + wave + 6, x - 14, ribbon.baseY + wave + ribbon.width * 1.25,
+          `rgba(${ribbon.color},${rayAlpha})`, 5);
+      }
+    }
+  }
+  // A slow shooting star crosses once in a while, never over the title.
+  const starCycle = (time % 14000) / 14000;
+  if (!state.lampLit && starCycle > 0.72 && starCycle < 0.8) {
+    const t = (starCycle - 0.72) / 0.08;
+    const sx = 620 + t * 360;
+    const sy = 66 + t * 92;
+    const tail = ctx.createLinearGradient(sx, sy, sx - 110, sy - 30);
+    tail.addColorStop(0, `rgba(255,247,223,${0.9 * (1 - t)})`);
+    tail.addColorStop(1, "rgba(255,247,223,0)");
+    ctx.strokeStyle = tail;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx - 110, sy - 30);
+    ctx.stroke();
+    ellipse(ctx, sx, sy, 3.5, 3.5, "#fff7df");
+  }
+  ctx.restore();
+}
+
+// Living foreground: gulls wheel over the channel, breath puffs curl in the
+// cold fog, and spark motes drift around every lit lantern. Pure ambience —
+// it never covers a hotspot label or gates a puzzle step.
+function drawLivingHarbor(ctx, state, time) {
+  for (let i = 0; i < 3; i += 1) {
+    const speed = 0.016 + i * 0.004;
+    const x = ((time * speed + i * 470) % 1500) - 110;
+    const y = 238 + i * 44 + Math.sin(time * 0.0016 + i * 2.4) * 16;
+    const flap = Math.sin(time * 0.014 + i * 2) * 9;
+    const scale = 1 - i * 0.18;
+    ctx.strokeStyle = "rgba(238,246,251,0.82)";
+    ctx.lineWidth = 3.5 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - 20 * scale, y - flap);
+    ctx.quadraticCurveTo(x - 7 * scale, y + 5 * scale, x, y);
+    ctx.quadraticCurveTo(x + 7 * scale, y + 5 * scale, x + 20 * scale, y - flap);
+    ctx.stroke();
+    ellipse(ctx, x, y + 2 * scale, 7 * scale, 4 * scale, "rgba(238,246,251,0.9)");
+    polygon(ctx, [[x + 6 * scale, y], [x + 15 * scale, y + 2 * scale], [x + 6 * scale, y + 4 * scale]], "#ffb703");
+  }
+
+  const breathers = state.view === "lookout"
+    ? [[state.playerX + 30, 402]]
+    : [[308, 404], [state.playerX + 30, 402]];
+  breathers.forEach(([bx, by], index) => {
+    const cycle = ((time + index * 1700) % 3400) / 3400;
+    if (cycle > 0.55) return;
+    const t = cycle / 0.55;
+    const drift = t * 34;
+    const rise = t * 16;
+    ctx.globalAlpha = 0.34 * (1 - t);
+    ellipse(ctx, bx + drift, by - rise, 7 + t * 13, 5 + t * 8, "#e8f4fb");
+    ellipse(ctx, bx + drift + 10 + t * 8, by - rise - 5, 5 + t * 9, 4 + t * 6, "#dceef8");
+    ctx.globalAlpha = 1;
+  });
+
+  for (let i = 0; i < 22; i += 1) {
+    const baseX = 90 + seeded(i + 610) * 1100;
+    const rise = (time * (0.012 + seeded(i + 640) * 0.014) + seeded(i + 670) * 240) % 240;
+    const x = baseX + Math.sin(time * 0.0012 + i * 1.9) * 16;
+    const y = 598 - rise;
+    const glow = 0.25 + 0.55 * Math.abs(Math.sin(time * 0.0024 + i * 2.3));
+    ellipse(ctx, x, y, 2.2, 2.2, `rgba(255,214,120,${glow})`);
   }
 }
 
@@ -510,6 +628,29 @@ function drawHarborLamp(ctx, state, time) {
   line(ctx, x, 184, x, 158, "#0d2136", 7);
 }
 
+// A small painted emotion badge floats by each character's head, so the
+// story's feelings read in a still screenshot: Bram worried, Mina determined
+// or focused mid-repair, everyone joyful when the boats come home.
+function drawMoodBadge(ctx, x, y, mood, time, phase = 0) {
+  const def = MOODS[mood];
+  const floatY = y + Math.sin(time * 0.003 + phase) * 4;
+  ellipse(ctx, x - 14, floatY + 20, 5, 5, "rgba(255,247,223,0.9)");
+  ellipse(ctx, x - 7, floatY + 13, 7, 7, "rgba(255,247,223,0.95)");
+  ctx.fillStyle = "rgba(255,247,223,0.97)";
+  ctx.beginPath();
+  ctx.arc(x, floatY, 21, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = def.color;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#173650";
+  ctx.font = "900 22px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(def.glyph, x, floatY + 1);
+  ctx.textBaseline = "alphabetic";
+}
+
 function drawBram(ctx, state, time) {
   const x = 278;
   const bob = Math.sin(time * 0.002) * 2;
@@ -588,6 +729,7 @@ function drawBram(ctx, state, time) {
   roundedRect(ctx, x - 38, 314 + bob, 76, 42, 18);
   ctx.fill();
   ellipse(ctx, x, 316 + bob, 38, 12, "#35d0ba");
+  drawMoodBadge(ctx, x - 72, 322 + bob, state.lampLit ? "joyful" : "worried", time, 1.7);
 }
 
 function drawMina(ctx, state, time) {
@@ -672,24 +814,60 @@ function drawMina(ctx, state, time) {
   ctx.fill();
   ellipse(ctx, x - face * 34, 338 + bob, 20, 20, "#2b1b16");
   ellipse(ctx, x - face * 34, 338 + bob, 9, 9, "#ffd166");
+  // Expression follows the emotional arc: worried brows and a wavy mouth at
+  // the start, a firm determined line after the promise, narrowed focused
+  // eyes while polishing, then hopeful sparkle and a joyful closed-eye grin.
+  const mood = moodFor(state);
   const minaBlink = Math.sin(time * 0.0013 + 2) > 0.986;
-  if (minaBlink) {
-    line(ctx, x + face * 8, 390 + bob, x + face * 18, 390 + bob, "#17202a", 3);
-    line(ctx, x - face * 18, 390 + bob, x - face * 8, 390 + bob, "#17202a", 3);
+  ctx.strokeStyle = "#17202a";
+  ctx.lineWidth = 3.5;
+  if (minaBlink || mood === "joyful") {
+    for (const side of [1, -1]) {
+      ctx.beginPath();
+      ctx.arc(x + side * 13, mood === "joyful" ? 394 + bob : 388 + bob, 6,
+        mood === "joyful" ? 1.15 * Math.PI : 0.15 * Math.PI,
+        mood === "joyful" ? 1.85 * Math.PI : 0.85 * Math.PI);
+      ctx.stroke();
+    }
+  } else if (mood === "focused") {
+    line(ctx, x + 7, 390 + bob, x + 19, 390 + bob, "#17202a", 4);
+    line(ctx, x - 19, 390 + bob, x - 7, 390 + bob, "#17202a", 4);
   } else {
     ellipse(ctx, x + face * 13, 390 + bob, 4, 6, "#17202a");
     ellipse(ctx, x - face * 13, 390 + bob, 4, 6, "#17202a");
+    if (mood === "hopeful") {
+      ellipse(ctx, x + face * 14, 387 + bob, 1.6, 1.6, "#ffffff");
+      ellipse(ctx, x - face * 12, 387 + bob, 1.6, 1.6, "#ffffff");
+    }
   }
-  line(ctx, x + face * 20, state.lampLit ? 378 + bob : 382 + bob, x + face * 7, state.lampLit ? 376 + bob : 377 + bob, "#2b1b16", 4);
-  line(ctx, x - face * 20, state.lampLit ? 378 + bob : 382 + bob, x - face * 7, state.lampLit ? 376 + bob : 377 + bob, "#2b1b16", 4);
+  const brow = {
+    worried: [384, 376], determined: [376, 383], focused: [379, 381],
+    hopeful: [375, 374], joyful: [374, 373],
+  }[mood];
+  line(ctx, x + 21, brow[0] + bob, x + 6, brow[1] + bob, "#2b1b16", 4);
+  line(ctx, x - 21, brow[0] + bob, x - 6, brow[1] + bob, "#2b1b16", 4);
   ctx.strokeStyle = "#6d3420";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  if (state.lampLit) ctx.arc(x + face * 4, 402 + bob, 12, 0.12 * Math.PI, 0.82 * Math.PI);
-  else ctx.arc(x + face * 4, 406 + bob, 10, 0.18 * Math.PI, 0.72 * Math.PI);
+  if (mood === "joyful") {
+    ctx.arc(x + face * 3, 400 + bob, 13, 0.08 * Math.PI, 0.92 * Math.PI);
+  } else if (mood === "hopeful") {
+    ctx.arc(x + face * 3, 402 + bob, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+  } else if (mood === "determined") {
+    ctx.moveTo(x - 8, 410 + bob);
+    ctx.lineTo(x + 12, 408 + bob);
+  } else if (mood === "focused") {
+    ctx.arc(x + face * 3, 409 + bob, 4.5, 0, TAU);
+  } else {
+    ctx.moveTo(x - 9, 412 + bob);
+    ctx.quadraticCurveTo(x - 3, 406 + bob, x + 3, 412 + bob);
+    ctx.quadraticCurveTo(x + 9, 418 + bob, x + 14, 411 + bob);
+  }
   ctx.stroke();
-  ellipse(ctx, x + face * 25, 404 + bob, 8, 5, "rgba(244,114,182,0.45)");
-  ellipse(ctx, x - face * 25, 404 + bob, 7, 5, "rgba(244,114,182,0.32)");
+  const cheek = mood === "joyful" || mood === "hopeful" ? 0.65 : 0.4;
+  ellipse(ctx, x + face * 25, 404 + bob, 8, 5, `rgba(244,114,182,${cheek})`);
+  ellipse(ctx, x - face * 25, 404 + bob, 7, 5, `rgba(244,114,182,${cheek - 0.12})`);
+  drawMoodBadge(ctx, x + 58, (x > 850 ? 320 : 302) + bob, mood, time, 0.4);
 }
 
 // Pip, the harbor cat, follows Mina through every viewpoint. She is the
@@ -1131,6 +1309,7 @@ function drawHomecoming(ctx, state, hotspots, hoverId, time) {
   ellipse(ctx, lioX - 15, 424, 6, 4, "rgba(244,114,182,0.5)");
   ellipse(ctx, lioX + 15, 424, 6, 4, "rgba(244,114,182,0.5)");
   ctx.restore();
+  drawMoodBadge(ctx, lioX, 352, "joyful", time, 3.1);
   ellipse(ctx, 982, 622, 190, 10, "rgba(255,235,180,0.2)");
 
   drawBram(ctx, state, time);
@@ -1221,11 +1400,68 @@ function drawHotspotLabels(ctx, hotspots, hoverId, state, time) {
   }
 }
 
+// Painted deed feedback: expanding harbor rings, deterministic star motes
+// and a rising label pill where the action happened. It lives ~2.2s, so a
+// screenshot taken mid-deed and a player mid-puzzle both read it at a glance.
+function drawFeedback(ctx, state, time) {
+  const fb = state.feedback;
+  if (!fb) return;
+  const age = time - fb.at;
+  if (age < 0 || age > 2200) return;
+  const t = age / 2200;
+  const alpha = t < 0.12 ? t / 0.12 : 1 - Math.max(0, (t - 0.74) / 0.26);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  for (let ring = 0; ring < 3; ring += 1) {
+    const rt = Math.max(0, Math.min(1, t * 1.5 - ring * 0.16));
+    if (rt <= 0) continue;
+    ctx.strokeStyle = fb.color;
+    ctx.lineWidth = 4 - ring;
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * (1 - rt) * 0.9;
+    ctx.beginPath();
+    ctx.ellipse(fb.x, fb.y + 26, 24 + rt * 92, 9 + rt * 30, 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  for (let i = 0; i < 16; i += 1) {
+    const angle = seeded(i * 3 + fb.x) * TAU;
+    const dist = 18 + t * (64 + seeded(i * 7 + fb.y) * 58);
+    const px = fb.x + Math.cos(angle) * dist;
+    const py = fb.y - 6 + Math.sin(angle) * dist * 0.62 - t * 34;
+    const r = 3.2 + seeded(i * 11) * 3.4;
+    ctx.fillStyle = i % 3 === 0 ? "#fff7df" : fb.color;
+    ctx.beginPath();
+    ctx.moveTo(px, py - r * 1.7);
+    ctx.quadraticCurveTo(px, py, px + r * 1.7, py);
+    ctx.quadraticCurveTo(px, py, px, py + r * 1.7);
+    ctx.quadraticCurveTo(px, py, px - r * 1.7, py);
+    ctx.quadraticCurveTo(px, py, px, py - r * 1.7);
+    ctx.fill();
+  }
+  const rise = Math.min(1, t * 2.4) * 26;
+  ctx.font = "900 17px Arial, sans-serif";
+  ctx.textAlign = "center";
+  const width = ctx.measureText(fb.text).width + 34;
+  const x = Math.max(10, Math.min(1280 - width - 10, fb.x - width / 2));
+  const y = fb.y - 58 - rise;
+  ctx.fillStyle = "rgba(5,18,34,0.9)";
+  roundedRect(ctx, x, y, width, 38, 19);
+  ctx.fill();
+  ctx.strokeStyle = fb.color;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#fff7df";
+  ctx.fillText(fb.text, x + width / 2, y + 25);
+  ctx.restore();
+}
+
 export function drawScene(ctx, state, hotspots, hoverId, time) {
   ctx.clearRect(0, 0, 1280, 800);
   if (state.view === "lookout" || state.view === "homecoming") {
     if (state.view === "lookout") drawLookout(ctx, state, hotspots, hoverId, time);
     else drawHomecoming(ctx, state, hotspots, hoverId, time);
+    drawLivingHarbor(ctx, state, time);
+    drawFeedback(ctx, state, time);
     const lookoutVignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);
     lookoutVignette.addColorStop(0, "rgba(0,0,0,0)");
     lookoutVignette.addColorStop(1, "rgba(0,0,0,0.34)");
@@ -1250,7 +1486,9 @@ export function drawScene(ctx, state, hotspots, hoverId, time) {
   drawBram(ctx, state, time);
   drawMina(ctx, state, time);
   drawCat(ctx, state, time);
+  drawLivingHarbor(ctx, state, time);
   drawHotspotLabels(ctx, hotspots, hoverId, state, time);
+  drawFeedback(ctx, state, time);
 
   const vignette = ctx.createRadialGradient(640, 390, 280, 640, 420, 820);
   vignette.addColorStop(0, "rgba(0,0,0,0)");
